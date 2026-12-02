@@ -65,7 +65,17 @@ interface Reconocedor {
   stop(): void;
 }
 
-export function ChatModal({ agente, avatar, onClose }: { agente: Tenant; avatar: string | null; onClose: () => void }) {
+export function ChatModal({
+  agente,
+  avatar,
+  abrirVoz,
+  onClose,
+}: {
+  agente: Tenant;
+  avatar: string | null;
+  abrirVoz?: boolean;
+  onClose: () => void;
+}) {
   const ficha = FICHAS[agente.id];
   const rol = ficha?.rol ?? areaDe(agente);
   const habilidades = ficha?.habilidades ?? [];
@@ -84,8 +94,9 @@ export function ChatModal({ agente, avatar, onClose }: { agente: Tenant; avatar:
   const [dictando, setDictando] = useState(false);
   const [adjunto, setAdjunto] = useState<{ nombre: string; contenido: string } | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
-  const [panelVoz, setPanelVoz] = useState(false);
+  const [panelVoz, setPanelVoz] = useState(Boolean(abrirVoz));
   const [agenteVoz, setAgenteVoz] = useState<{ id: string; nombre: string } | null>(null);
+  const [vozLectura, setVozLectura] = useState("");
 
   // Cada turno de la llamada en vivo queda escrito en el chat.
   const llamada = useLlamada(agente.id, (role, content) =>
@@ -112,6 +123,7 @@ export function ChatModal({ agente, avatar, onClose }: { agente: Tenant; avatar:
       .then((r) => r.json())
       .then((c) => {
         setModelo(c.anthropic?.modelo ?? "");
+        setVozLectura((c.vocesAgente?.[agente.id] as string | undefined) ?? "");
         const idVoz = c.agentesVoz?.[agente.id] as string | undefined;
         if (idVoz) setAgenteVoz({ id: idVoz, nombre: idVoz });
         // El nombre legible sale de la lista de la cuenta (si la llave lo permite).
@@ -333,6 +345,8 @@ export function ChatModal({ agente, avatar, onClose }: { agente: Tenant; avatar:
               setAgenteVoz(a);
               if (!a) void llamada.colgar();
             }}
+            vozLectura={vozLectura}
+            onVozLectura={setVozLectura}
           />
         )}
         {enLlamada && (

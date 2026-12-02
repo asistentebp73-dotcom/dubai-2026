@@ -7,12 +7,15 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { VocesEquipo } from "./VocesEquipo";
 
 type Servicio = "anthropic" | "eleven" | "composio";
 interface Estado {
   anthropic: { llave: string | null; modelo: string; modelos: string[] };
   eleven: { llave: string | null; voz: string };
   composio: { llave: string | null };
+  agentesVoz: Record<string, string>;
+  vocesAgente: Record<string, string>;
 }
 type Prueba = { ok: boolean; mensaje: string } | "probando" | null;
 
@@ -23,7 +26,7 @@ const NOMBRE_MODELO: Record<string, string> = {
   "claude-fable-5-2": "Claude Fable 5.2 — el más potente y caro",
 };
 
-export function AjustesModal({ onClose }: { onClose: () => void }) {
+export function AjustesModal({ onClose, onCrearVoz }: { onClose: () => void; onCrearVoz: (agenteId: string) => void }) {
   const [estado, setEstado] = useState<Estado | null>(null);
   const [llaves, setLlaves] = useState<Record<Servicio, string>>({ anthropic: "", eleven: "", composio: "" });
   const [modelo, setModelo] = useState("");
@@ -161,13 +164,19 @@ export function AjustesModal({ onClose }: { onClose: () => void }) {
           {seccion(
             "eleven",
             "🔊 ElevenLabs — voz",
-            "Lee en voz alta las respuestas cuando activas 🔊 en el chat. Cada agente usa su voz; si no existe en tu cuenta, usa la voz por defecto.",
+            "Lee en voz alta las respuestas (🔊) y permite hablar en vivo (📞). La voz y el agente de cada uno se eligen abajo, en «Voz de cada agente».",
             <>Créala en <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noreferrer">elevenlabs.io</a>.</>,
             <label className="ajustes__campo">
-              Voz por defecto (ID de voz, opcional)
+              Voz por defecto (ID de voz, opcional: la usan los agentes sin voz propia)
               <input type="text" spellCheck={false} placeholder="p. ej. 21m00Tcm4TlvDq8ikWAM" value={voz} onChange={(e) => setVoz(e.target.value)} />
             </label>,
           )}
+          <VocesEquipo
+            hayLlave={Boolean(estado?.eleven.llave)}
+            vocesIni={estado?.vocesAgente ?? {}}
+            agentesIni={estado?.agentesVoz ?? {}}
+            onCrear={onCrearVoz}
+          />
           {seccion(
             "composio",
             "🔌 Composio — herramientas",

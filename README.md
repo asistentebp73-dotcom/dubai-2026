@@ -23,6 +23,16 @@ Abre `http://localhost:3000/agentes-intrebu`, entra a **⚙ Ajustes** y guarda l
 
 `CLAUDE_JSONL_DIR` es la carpeta donde Claude Code guarda las sesiones del proyecto que quieres ver en vivo: la ruta del proyecto con `/` cambiado por `-` (por ejemplo `/Users/ana/web` → `-Users-ana-web`).
 
+## Voz con ElevenLabs
+
+1. En **⚙ Ajustes → ElevenLabs**, guarda tu llave (con permiso para *Agents* y *Text to Speech*).
+2. En **👥 Voz de cada agente**, elige para cada uno:
+   - **Voz (🔊):** con la que lee sus respuestas del chat.
+   - **Agente en vivo (📞):** el agente de ElevenLabs con el que se habla por micrófono. Elige uno de tu cuenta o pulsa **CREAR**: se abre el chat del agente con el panel **⚙ VOZ** para crearlo desde aquí (voz, primer mensaje e instrucciones).
+3. En el chat del agente aparece **📞 LLAMAR**. La transcripción de la llamada queda escrita en el chat.
+
+Las voces y agentes elegidos se guardan en `.data/config.json`, junto a las llaves: cada persona configura los suyos.
+
 ## Con Docker
 
 Ajusta `CLAUDE_JSONL_DIR` en `docker-compose.yml` y ejecuta `docker compose up -d --build`.

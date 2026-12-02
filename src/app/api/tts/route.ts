@@ -1,9 +1,8 @@
 import { leerConfig, VOZ_POR_DEFECTO } from "@/lib/config";
-import { FICHAS } from "@/app/agentes-intrebu/fichas";
 
 /**
  * La voz de los agentes: ElevenLabs lee la respuesta con la voz de cada uno
- * (la de su ficha) o, si no tiene, con la voz por defecto de los ajustes.
+ * (elegida en Ajustes o en ⚙ VOZ) o, si no tiene, con la voz por defecto.
  */
 const MAX_CARACTERES = 2500;
 
@@ -14,8 +13,8 @@ export async function POST(req: Request) {
   const texto = (text ?? "").replace(/\[[^\]]*\]/g, "").trim().slice(0, MAX_CARACTERES);
   if (!texto) return Response.json({ error: "No hay texto." }, { status: 400 });
 
-  const voces = [FICHAS[agentId ?? ""]?.vozId, c.elevenVoz, VOZ_POR_DEFECTO].filter((v): v is string => Boolean(v));
-  // La voz de la ficha puede no existir en esta cuenta: se prueba la siguiente.
+  const voces = [c.vocesAgente?.[agentId ?? ""], c.elevenVoz, VOZ_POR_DEFECTO].filter((v): v is string => Boolean(v));
+  // Si una voz ya no existe en la cuenta, se prueba la siguiente.
   for (const voz of [...new Set(voces)]) {
     const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voz)}?output_format=mp3_44100_128`, {
       method: "POST",

@@ -9,12 +9,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { areaDe, type Tenant } from "./equipo";
 import { FICHAS } from "./fichas";
+import { PanelVoz, useLlamada } from "./VozEnVivo";
 
 interface Mensaje {
   role: "user" | "assistant";
   content: string;
   at: number;
   error?: boolean;
+  /** Turno de una llamada de voz en vivo (ElevenLabs), no del chat escrito. */
+  voz?: boolean;
 }
 
 // Un atajo por habilidad, para arrancar con un clic.
@@ -81,6 +84,14 @@ export function ChatModal({ agente, avatar, onClose }: { agente: Tenant; avatar:
   const [dictando, setDictando] = useState(false);
   const [adjunto, setAdjunto] = useState<{ nombre: string; contenido: string } | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [panelVoz, setPanelVoz] = useState(false);
+  const [agenteVoz, setAgenteVoz] = useState<{ id: string; nombre: string } | null>(null);
+
+  // Cada turno de la llamada en vivo queda escrito en el chat.
+  const llamada = useLlamada(agente.id, (role, content) =>
+    setMensajes((ms) => [...ms, { role, content, at: Date.now(), voz: true }]),
+  );
+  const enLlamada = llamada.estado !== "parado";
 
   const streamRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -99,7 +110,20 @@ export function ChatModal({ agente, avatar, onClose }: { agente: Tenant; avatar:
     }
     fetch("/api/config")
       .then((r) => r.json())
-      .then((c) => setModelo(c.anthropic?.modelo ?? ""))
+      .then((c) => {
+        setModelo(c.anthropic?.modelo ?? "");
+        const idVoz = c.agentesVoz?.[agente.id] as string | undefined;
+        if (idVoz) setAgenteVoz({ id: idVoz, nombre: idVoz });
+        // El nombre legible sale de la lista de la cuenta (si la llave lo permite).
+        if (idVoz)
+          fetch("/api/eleven/agentes")
+            .then((r) => (r.ok ? r.json() : null))
+            .then((j) => {
+              const a = j?.agentes?.find((x: { id: string }) => x.id === idVoz);
+              if (a) setAgenteVoz(a);
+            })
+            .catch(() => {});
+      })
       .catch(() => {});
     textareaRef.current?.focus();
   }, [agente.id, saludo]);
@@ -259,7 +283,7 @@ export function ChatModal({ agente, avatar, onClose }: { agente: Tenant; avatar:
             <b>▶ ENLACE</b> // {areaDe(agente).toUpperCase()} · MODELO: <b>{NOMBRE_MODELO[modelo] ?? (modelo || "—")}</b>
           </span>
           <span>
-            HABILIDADES: <b>{habilidades.length}</b> · VOZ: <b>{vozOn ? "SÍ" : "NO"}</b>
+            HABILIDADES: <b>{habilidades.length}</b> · VOZ: <b>{enLlamada ? "EN VIVO" : vozOn ? "SÍ" : "NO"}</b>
           </span>
         </div>
 
@@ -278,11 +302,47 @@ export function ChatModal({ agente, avatar, onClose }: { agente: Tenant; avatar:
             <div className={`chat-2077__pulse${pensando ? " chat-2077__pulse--vivo" : ""}`} aria-hidden>
               <span /><span /><span /><span /><span />
             </div>
+            {agenteVoz && (
+              <button
+                className={`chat-2077__tool chat-2077__llamar${enLlamada ? " chat-2077__llamar--on" : ""}`}
+                disabled={llamada.estado === "conectando"}
+                onClick={() => void (enLlamada ? llamada.colgar() : llamada.llamar())}
+                title={enLlamada ? "Colgar" : `Hablar en vivo con ${agente.name} (ElevenLabs)`}
+              >
+                {llamada.estado === "conectando" ? "CONECTANDO…" : enLlamada ? "■ COLGAR" : "📞 LLAMAR"}
+              </button>
+            )}
+            <button
+              className={`chat-2077__tool${panelVoz ? " chat-2077__tool--on" : ""}`}
+              onClick={() => setPanelVoz((v) => !v)}
+              title="Configurar el agente de voz de ElevenLabs"
+            >
+              ⚙ VOZ
+            </button>
             <button className="chat-2077__tool" onClick={purgar} title="Borrar la conversación">PURGAR</button>
             <button className="chat-2077__close" onClick={onClose} aria-label="Cerrar">✕</button>
           </div>
         </div>
 
+        {panelVoz && (
+          <PanelVoz
+            agente={agente}
+            rol={rol}
+            asignado={agenteVoz}
+            onAsignado={(a) => {
+              setAgenteVoz(a);
+              if (!a) void llamada.colgar();
+            }}
+          />
+        )}
+        {enLlamada && (
+          <div className="voz-barra">
+            <span className={`voz-barra__punto voz-barra__punto--${llamada.estado}`} />
+            {{ conectando: "Conectando…", hablando: `${agente.name} está hablando`, escuchando: "Te escucha… habla cuando quieras" }[llamada.estado as "conectando" | "hablando" | "escuchando"]}
+            <span className="voz-barra__via">vía {agenteVoz?.nombre}</span>
+          </div>
+        )}
+        {llamada.error && <div className="chat-2077__adjunto" style={{ color: "#ffb3c7" }}>📞 {llamada.error}</div>}
         <div className="chat-2077__stream" ref={streamRef}>
           {mensajes.map((m, i) => {
             const yo = m.role === "user";
@@ -291,7 +351,7 @@ export function ChatModal({ agente, avatar, onClose }: { agente: Tenant; avatar:
             return (
               <div key={i} className={clase}>
                 <div className="chat-2077__meta">
-                  <b>{yo ? "TÚ" : agente.name.toUpperCase()}</b> · {hora(m.at)}
+                  <b>{yo ? "TÚ" : agente.name.toUpperCase()}</b> · {hora(m.at)}{m.voz ? " · 📞 VOZ" : ""}
                 </div>
                 <div className="chat-2077__packet">
                   {m.content}

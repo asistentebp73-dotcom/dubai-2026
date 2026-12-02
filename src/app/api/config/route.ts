@@ -7,7 +7,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   const body = (await req.json()) as Partial<Config>;
-  const permitido: Partial<Config> = {};
+  const permitido: Partial<Record<"anthropicKey" | "anthropicModel" | "elevenKey" | "elevenVoz" | "composioKey", string>> = {};
   for (const k of ["anthropicKey", "anthropicModel", "elevenKey", "elevenVoz", "composioKey"] as const) {
     if (typeof body[k] === "string") permitido[k] = body[k];
   }

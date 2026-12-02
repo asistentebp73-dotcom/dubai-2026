@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",
+    "@elevenlabs/client": "^1.39.0",
     "next": "16.1.6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

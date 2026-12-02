@@ -90,11 +90,16 @@ export function PanelVoz({
   rol,
   asignado,
   onAsignado,
+  vozLectura,
+  onVozLectura,
 }: {
   agente: Tenant;
   rol: string;
   asignado: Opcion | null;
   onAsignado: (a: Opcion | null) => void;
+  /** Voz con la que 🔊 lee sus respuestas ("" = la voz por defecto). */
+  vozLectura: string;
+  onVozLectura: (id: string) => void;
 }) {
   const [modo, setModo] = useState<"crear" | "elegir" | "pegar">(asignado ? "elegir" : "crear");
   const [agentes, setAgentes] = useState<Opcion[] | null>(null);
@@ -123,13 +128,36 @@ export function PanelVoz({
     cargar("/api/eleven/voces", "voces")
       .then((v) => {
         setVoces(v);
-        setVoz((actual) => actual || v[0]?.id || "");
+        // Para crear el agente en vivo, se propone la misma voz con la que ya lee.
+        setVoz((actual) => actual || (v.some((x) => x.id === vozLectura) ? vozLectura : v[0]?.id) || "");
       })
       .catch((e) => {
         setVoces([]);
         setError(e.message);
       });
   }, []);
+
+  const [vozMsg, setVozMsg] = useState<string | null>(null);
+  // La voz de lectura llega a la vez que la lista de voces: cuando ambas están,
+  // se propone esa misma voz para el agente en vivo.
+  useEffect(() => {
+    if (vozLectura && voces?.some((v) => v.id === vozLectura)) setVoz(vozLectura);
+  }, [vozLectura, voces]);
+  const cambiarLectura = async (id: string) => {
+    setVozMsg("Guardando…");
+    const r = await fetch("/api/eleven/voz-agente", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ agenteId: agente.id, voiceId: id }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      setVozMsg(`✕ ${j.error ?? `Error ${r.status}`}`);
+      return;
+    }
+    onVozLectura(id);
+    setVozMsg("✓ Guardada");
+  };
 
   const enviar = async (url: string, cuerpo: object) => {
     setOcupado(true);
@@ -151,6 +179,19 @@ export function PanelVoz({
   return (
     <div className="voz-panel">
       {error && <div className="ajustes__estado ajustes__estado--mal">✕ {error}</div>}
+      <label className="ajustes__campo voz-panel__lectura">
+        Voz con la que lee sus respuestas (🔊)
+        <span className="voces__celda">
+          <select value={vozLectura} disabled={!voces} onChange={(e) => void cambiarLectura(e.target.value)}>
+            <option value="">{voces ? "Voz por defecto" : "Cargando…"}</option>
+            {vozLectura && voces && !voces.some((v) => v.id === vozLectura) && <option value={vozLectura}>{vozLectura} (no está en la cuenta)</option>}
+            {voces?.map((v) => <option key={v.id} value={v.id}>{v.nombre}</option>)}
+          </select>
+          {vozMsg && <small>{vozMsg}</small>}
+        </span>
+      </label>
+
+      <div className="voz-panel__subtitulo">📞 Agente de ElevenLabs para hablar en vivo</div>
       <div className="voz-panel__estado">
         {asignado ? (
           <>

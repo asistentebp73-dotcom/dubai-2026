@@ -124,7 +124,8 @@ export function TowerCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const liveRef = useRef(agents);
   liveRef.current = agents;
-  const [elegido, setElegido] = useState<{ agente: Tenant; avatar: string | null } | null>(null);
+  const [elegido, setElegido] = useState<{ agente: Tenant; avatar: string | null; abrirVoz?: boolean } | null>(null);
+  const retratoRef = useRef<(t: Tenant) => string | null>(() => null);
   const [ajustes, setAjustes] = useState(false);
 
   useEffect(() => {
@@ -187,6 +188,7 @@ export function TowerCanvas() {
       c.getContext("2d")!.drawImage(sheet, fw, 0, fw, fh, 0, 0, fw, fh);
       return c.toDataURL();
     };
+    retratoRef.current = retrato;
     const onMove = (e: MouseEvent) => {
       canvas.style.cursor = enPunto(e) ? "pointer" : "default";
     };
@@ -328,8 +330,21 @@ export function TowerCanvas() {
     <div ref={wrapRef} style={{ position: "fixed", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "#0b0814" }}>
       <canvas ref={canvasRef} style={{ imageRendering: "pixelated", display: "block" }} />
       <button className="ajustes__boton pixel-ui" onClick={() => setAjustes(true)}>⚙ AJUSTES</button>
-      {elegido && <ChatModal key={elegido.agente.id} agente={elegido.agente} avatar={elegido.avatar} onClose={() => setElegido(null)} />}
-      {ajustes && <AjustesModal onClose={() => setAjustes(false)} />}
+      {elegido && (
+        <ChatModal key={elegido.agente.id} agente={elegido.agente} avatar={elegido.avatar} abrirVoz={elegido.abrirVoz} onClose={() => setElegido(null)} />
+      )}
+      {ajustes && (
+        <AjustesModal
+          onClose={() => setAjustes(false)}
+          onCrearVoz={(id) => {
+            // De Ajustes al chat del agente, con el panel de voz ya abierto.
+            const t = TEAM.find((x) => x.id === id);
+            if (!t) return;
+            setAjustes(false);
+            setElegido({ agente: t, avatar: retratoRef.current(t), abrirVoz: true });
+          }}
+        />
+      )}
     </div>
   );
 }

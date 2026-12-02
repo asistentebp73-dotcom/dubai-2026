@@ -13,9 +13,12 @@ export interface Config {
   composioKey?: string;
   /** Agente de ElevenLabs (agent_…) asignado a cada agente de la oficina, por id. */
   agentesVoz?: Record<string, string>;
+  /** Voz de ElevenLabs con la que 🔊 lee las respuestas de cada agente, por id. */
+  vocesAgente?: Record<string, string>;
 }
 
-type CampoTexto = Exclude<keyof Config, "agentesVoz">;
+type Mapa = "agentesVoz" | "vocesAgente";
+type CampoTexto = Exclude<keyof Config, Mapa>;
 
 export const MODELO_POR_DEFECTO = "claude-opus-5-5";
 export const MODELOS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"];
@@ -50,16 +53,26 @@ export function guardarConfig(cambios: Partial<Record<CampoTexto, string>>): Con
   return nueva;
 }
 
-/** Asigna (o quita, con "") el agente de ElevenLabs de un agente de la oficina. */
-export function asignarAgenteVoz(agenteId: string, elevenAgentId: string): Config {
+/** Guarda (o quita, con "") un valor por agente en uno de los mapas de la configuración. */
+function asignarEnMapa(campo: Mapa, agenteId: string, valor: string): Config {
   const c = leerConfig();
-  const mapa = { ...(c.agentesVoz ?? {}) };
-  const limpio = elevenAgentId.trim();
+  const mapa = { ...(c[campo] ?? {}) };
+  const limpio = valor.trim();
   if (limpio) mapa[agenteId] = limpio;
   else delete mapa[agenteId];
-  const nueva = { ...c, agentesVoz: mapa };
+  const nueva = { ...c, [campo]: mapa };
   escribir(nueva);
   return nueva;
+}
+
+/** El agente de ElevenLabs (agent_…) con el que se habla en vivo. */
+export function asignarAgenteVoz(agenteId: string, elevenAgentId: string): Config {
+  return asignarEnMapa("agentesVoz", agenteId, elevenAgentId);
+}
+
+/** La voz con la que 🔊 lee sus respuestas. */
+export function asignarVozAgente(agenteId: string, voiceId: string): Config {
+  return asignarEnMapa("vocesAgente", agenteId, voiceId);
 }
 
 /** "sk-ant-…abcd": lo justo para reconocer cuál está puesta. */
@@ -76,5 +89,6 @@ export function estadoPublico() {
     composio: { llave: enmascarar(c.composioKey) },
     // Los ID de agente de ElevenLabs no son secretos: sin la llave no sirven de nada.
     agentesVoz: c.agentesVoz ?? {},
+    vocesAgente: c.vocesAgente ?? {},
   };
 }

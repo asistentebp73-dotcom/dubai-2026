@@ -1,3 +1,8 @@
 node_modules
 .next
 .env
+
+# Llaves de API guardadas desde la pantalla de configuración
+.data
+.env.local
+tsconfig.tsbuildinfo

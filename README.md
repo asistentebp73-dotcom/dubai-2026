@@ -1,84 +1,58 @@
-# Pixel Agents
+# Agentes Intrebu
 
-A live pixel art visualization of Claude Code agents working in real time. Built for developers who want to show their AI workflow in an engaging, retro-game style.
+La oficina de agentes de IA de Intrebu: una torre en pixel art (INTREBU HQ) con el equipo de agentes trabajando en sus pisos. Al hacer clic en un agente se abre su chat, con Claude como cerebro y ElevenLabs como voz.
 
+![Torre INTREBU HQ](public/intrebu/torre.webp)
 
-> Sprites by [pablodelucca](https://github.com/pablodelucca/pixel-agents) (MIT)
+## Qué hace
 
----
+- Muestra la torre de cinco plantas con los 15 agentes, cada uno con su nombre y su área.
+- **Chat por agente:** Claude responde con el rol del agente. Tiene voz (ElevenLabs), dictado por micrófono, adjuntos de texto y atajos según sus habilidades.
+- **⚙ Ajustes:** llaves de Claude, ElevenLabs y Composio, cada una con su prueba. Se guardan en el servidor, en `.data/config.json`, fuera de git.
+- **En vivo:** lee las sesiones de Claude Code y hace aparecer en el estudio a cada subagente mientras trabaja.
 
-![Pixel Agents preview](public/pixel-agents-office-v2.webp)
-
-## What it does
-
-- Reads Claude Code's session `.jsonl` files in real time
-- Renders animated pixel art agents that react to what Claude is doing: reading, editing, running commands, thinking, spawning sub-agents
-- Multi-agent support: each active agent gets its own character that walks to a desk and animates
-- Broadcast toggle: control when the visualization is visible publicly
-
-## Requirements
-
-- Docker + Docker Compose
-- Claude Code running on the same machine or server
-
-## Quick start
+## Arrancar en local
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/pixel-agents.git
-cd pixel-agents
+npm install
+echo "CLAUDE_JSONL_DIR=$HOME/.claude/projects/<carpeta-del-proyecto>" > .env.local
+npm run dev
 ```
 
-Edit `docker-compose.yml` and set `CLAUDE_JSONL_DIR` to match where Claude Code writes its session files:
+Abre `http://localhost:3000/agentes-intrebu`, entra a **⚙ Ajustes** y guarda la llave de Claude.
 
-```yaml
-environment:
-  - CLAUDE_JSONL_DIR=/dot-claude/projects/-root
-```
+`CLAUDE_JSONL_DIR` es la carpeta donde Claude Code guarda las sesiones del proyecto que quieres ver en vivo: la ruta del proyecto con `/` cambiado por `-` (por ejemplo `/Users/ana/web` → `-Users-ana-web`).
 
-Then:
+## Con Docker
 
-```bash
-docker compose up -d --build
-```
+Ajusta `CLAUDE_JSONL_DIR` en `docker-compose.yml` y ejecuta `docker compose up -d --build`.
 
-Open `http://localhost:3000` — you'll see your agents live.
+## Seguridad
 
-## Configuration
+Las rutas `/api/config`, `/api/chat` y `/api/tts` no tienen login. Protégelas (por ejemplo con autenticación en el proxy) antes de publicar la web: cualquiera podría cambiar las llaves o gastar los créditos.
 
-See [CLAUDE.md](CLAUDE.md) for full setup instructions. You can also pass `CLAUDE.md` directly to Claude Code and ask it to configure everything automatically.
-
-```
-Tell Claude Code: "Read CLAUDE.md and help me set up Pixel Agents"
-```
-
-## How it works
-
-Claude Code writes conversation logs to `~/.claude/projects/<path>/`. This app mounts that directory read-only and tails the `.jsonl` files via a Server-Sent Events endpoint — no plugins, no hooks required.
-
-## Project structure
+## Estructura
 
 ```
 src/app/
-├── api/pixel-agents/
-│   ├── agents-stream/route.ts   ← SSE endpoint (reads Claude Code logs)
-│   └── broadcast/route.ts       ← public visibility toggle
-└── pixel-agents/
-    ├── AgentDataContext.tsx      ← SSE client + state management
-    ├── DeskCanvas.tsx            ← desk view (6 seats)
-    ├── OfficeCanvas.tsx          ← multi-floor office building
-    ├── layout.tsx
-    └── page.tsx
+├── agentes-intrebu/
+│   ├── TowerCanvas.tsx   ← la torre y los personajes
+│   ├── ChatModal.tsx     ← el chat de cada agente
+│   ├── AjustesModal.tsx  ← las llaves de API y sus pruebas
+│   ├── equipo.ts         ← quién es quién y dónde trabaja
+│   └── fichas.ts         ← rol, voz y habilidades de cada agente
+└── api/
+    ├── agentes-intrebu/agents-stream/  ← sesiones de Claude Code en vivo
+    ├── chat/    ← el cerebro (Claude)
+    ├── tts/     ← la voz (ElevenLabs)
+    └── config/  ← guardar y probar las llaves
 ```
 
-## Credits
+## Créditos
 
-- Pixel art sprites: [pablodelucca/pixel-agents](https://github.com/pablodelucca/pixel-agents) (MIT)
-- Built with Next.js 16, Tailwind CSS, TypeScript
+- Sprites en pixel art basados en [pablodelucca/pixel-agents](https://github.com/pablodelucca/pixel-agents) (MIT).
+- Hecho con Next.js, TypeScript y el SDK de Claude.
 
-## License
+## Licencia
 
-MIT © Vasyl Pavlyuchok — see [LICENSE](LICENSE)
-
----
-
-[README en Español](README.es.md)
+MIT — ver [LICENSE](LICENSE).

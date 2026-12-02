@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useReducer, useRef } from "react";
-import type { AgentRole, MultiAgentState } from "@/app/api/pixel-agents/agents-stream/route";
+import type { AgentRole, MultiAgentState } from "@/app/api/agentes-intrebu/agents-stream/route";
 
 export type { AgentRole, MultiAgentState };
 
@@ -53,7 +53,7 @@ export function AgentDataProvider({ children }: { children: React.ReactNode }) {
   const esRef = useRef<EventSource | null>(null);
 
   useEffect(() => {
-    const es = new EventSource("/api/pixel-agents/agents-stream");
+    const es = new EventSource("/api/agentes-intrebu/agents-stream");
     esRef.current = es;
     es.onopen = () => dispatch({ type: "connected" });
     es.onerror = () => dispatch({ type: "disconnected" });

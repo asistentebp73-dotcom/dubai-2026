@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Pixel Agents",
-  description: "Live visualization of Claude Code agents working in real time",
+  title: "INTREBU HQ",
+  description: "La oficina de agentes de IA de Intrebu",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="es">
       <body>{children}</body>
     </html>
   );

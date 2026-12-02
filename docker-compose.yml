@@ -1,5 +1,5 @@
 services:
-  pixel-agents:
+  agentes-intrebu:
     build: .
     ports:
       - "3000:3000"

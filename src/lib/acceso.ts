@@ -51,6 +51,7 @@ export function guardarClave(clave: string) {
 
 export function claveCorrecta(clave: string): boolean {
   const a = leer();
+  if (typeof clave === "string") clave = clave.trim(); // igual que npm run clave
   if (!a || typeof clave !== "string" || !clave || clave.length > 200) return false;
   const esperado = Buffer.from(a.hash, "hex");
   const dado = derivar(clave, a.sal);
@@ -87,9 +88,19 @@ export function sesionValida(valor: string | undefined): boolean {
 const MAX_FALLOS = 5;
 const BLOQUEO_MS = 15 * 60 * 1000;
 const fallos = new Map<string, { n: number; hasta: number }>();
+// Una contraseña nueva destraba todo: los fallos son de la anterior.
+let secretoVisto: string | undefined;
+function alDia() {
+  const s = leer()?.secreto;
+  if (s !== secretoVisto) {
+    fallos.clear();
+    secretoVisto = s;
+  }
+}
 
 /** Segundos que le faltan a esa IP para poder volver a intentar (0 si puede). */
 export function bloqueada(ip: string): number {
+  alDia();
   const f = fallos.get(ip);
   if (!f || f.n < MAX_FALLOS) return 0;
   const resta = f.hasta - Date.now();
@@ -101,6 +112,7 @@ export function bloqueada(ip: string): number {
 }
 
 export function anotarFallo(ip: string) {
+  alDia();
   const f = fallos.get(ip) ?? { n: 0, hasta: 0 };
   f.n += 1;
   if (f.n >= MAX_FALLOS) f.hasta = Date.now() + BLOQUEO_MS;

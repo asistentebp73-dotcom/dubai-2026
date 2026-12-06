@@ -1,12 +1,12 @@
 # Agentes Pymia.Lat
 
-La oficina de agentes de IA de Pymia.Lat: una torre realista en Dubái (PYMIA.LAT) con el equipo de agentes trabajando en sus pisos. Al hacer clic en un agente se abre su chat, con Claude como cerebro y ElevenLabs como voz.
+La oficina de agentes de IA de Pymia.Lat: una torre realista en Dubái (PYMIA.LAT) con el equipo de agentes trabajando en sus pisos. Al hacer clic en un agente, sube en ascensor a tu oficina y ahí se abre su chat, con Claude como cerebro y ElevenLabs como voz.
 
 ![Torre PYMIA.LAT](public/pymia/torre-real.webp)
 
 ## Qué hace
 
-- Muestra la torre de cinco plantas con los 15 agentes, cada uno con su nombre y su área.
+- Muestra la torre: tu oficina arriba y cinco plantas con los 23 agentes (DIANA, MINERVA y los 21 expertos), cada uno con su nombre y su área.
 - **Chat por agente:** Claude responde con el rol del agente. Tiene voz (ElevenLabs), dictado por micrófono, adjuntos de texto y atajos según sus habilidades.
 - **⚙ Ajustes:** llaves de Claude, ElevenLabs y Composio, cada una con su prueba. Se guardan en el servidor, en `.data/config.json`, fuera de git.
 - **En vivo:** lee las sesiones de Claude Code y hace aparecer en el estudio a cada subagente mientras trabaja.
@@ -60,11 +60,10 @@ src/app/
 
 ## Créditos
 
-- Sprites en pixel art basados en [pablodelucca/pixel-agents](https://github.com/pablodelucca/pixel-agents) (MIT).
 - Hecho con Next.js, TypeScript y el SDK de Claude.
 
 ## Licencia
 
 MIT — ver [LICENSE](LICENSE).
 
-La torre y el skyline de Dubái son imágenes generadas con IA (Gemini 2.5 Flash Image en Vertex AI).
+La torre, las personas y el skyline de Dubái son imágenes generadas con IA (Gemini 2.5 Flash Image en Vertex AI).

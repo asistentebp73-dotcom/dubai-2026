@@ -1,6 +1,5 @@
 /**
- * El equipo de PYMIA.LAT: quién es quién, dónde trabaja y con qué lámina se
- * dibuja. Lo comparten la torre (cliente) y el chat (servidor).
+ * El equipo de PYMIA.LAT: quién es quién, dónde trabaja en la torre. Lo comparten la torre (cliente) y el chat (servidor).
  *
  * Quién es quién sale del catálogo (src/data/catalogo-pymia.json); aquí solo se
  * decide dónde trabaja cada uno en la torre y con qué lámina se dibuja.
@@ -8,21 +7,21 @@
 import { AGENTES_CATALOGO, nombreArea } from "@/lib/catalogo";
 
 export type ZoneKey = "terrace" | "solarium" | "despacho" | "consejo" | "studio" | "servers" | "meeting" | "lobby" | "salon";
-// Fracciones de public/pymia/torre-real.webp (cinco plantas, de arriba abajo).
+// Fracciones de public/pymia/torre-real.webp (planta 0 = tu oficina; luego cinco plantas del equipo).
 export const ZONES: Record<ZoneKey, { floor: number; from: number; to: number }> = {
-  terrace:     { floor: 0, from: 0.06,  to: 0.44 },  // Personas: oficina de RR. HH. (izquierda)
-  solarium:    { floor: 0, from: 0.53,  to: 0.95 },  // Personas: sala de capacitación (derecha)
-  despacho:    { floor: 1, from: 0.05,  to: 0.47 },  // Dirección: despacho del CEO
-  consejo:     { floor: 1, from: 0.52,  to: 0.95 },  // Legal y cumplimiento: sala de directorio
-  studio:      { floor: 2, from: 0.08,  to: 0.92 },  // Comercial: estudio
-  servers:     { floor: 3, from: 0.05,  to: 0.47 },  // Datos y tecnología: sala de servidores
-  meeting:     { floor: 3, from: 0.53,  to: 0.95 },  // Operaciones: sala de reuniones
-  lobby:       { floor: 4, from: 0.3,   to: 0.62 },  // recepción y sillones
-  salon:       { floor: 4, from: 0.45,  to: 0.95 },  // Finanzas: sillones y café
+  terrace:     { floor: 1, from: 0.281,  to: 0.572 },   // Personas: oficina de RR. HH. (izquierda)
+  solarium:    { floor: 1, from: 0.6405, to: 0.9618 },  // Personas: sala de capacitación (derecha)
+  despacho:    { floor: 2, from: 0.2735, to: 0.5947 },  // Dirección: despacho del CEO
+  consejo:     { floor: 2, from: 0.6328, to: 0.9618 },  // Legal y cumplimiento: sala de directorio
+  studio:      { floor: 3, from: 0.2965, to: 0.9387 },  // Comercial: estudio
+  servers:     { floor: 4, from: 0.2735, to: 0.5947 },  // Datos y tecnología: sala de servidores
+  meeting:     { floor: 4, from: 0.6405, to: 0.9618 },  // Operaciones: sala de reuniones
+  lobby:       { floor: 5, from: 0.4645, to: 0.7094 },  // recepción y sillones
+  salon:       { floor: 5, from: 0.5794, to: 0.9618 },  // Finanzas: sillones y café
 };
 
 // ─── Plantilla ─────────────────────────────────────────────────────────────────
-// `seat`: se queda en esa x tecleando (de espaldas al monitor, o de frente si `front`).
+// `seat`: se queda quieto en esa x (DIANA, detrás del mostrador).
 // Sin `seat`: pasea por su zona.
 export interface Tenant {
   /** Departamento (para el chat); si falta, `status`. */
@@ -69,18 +68,18 @@ export const PLANTILLA: Tenant[] = [
 // Operaciones en la sala de reuniones; recepción, diagnóstico y Finanzas abajo.
 type Lugar = Pick<Tenant, "palette" | "zone" | "seat" | "front" | "pies">;
 const LUGAR: Record<string, Lugar> = {
-  diana:    { palette: 4, zone: "lobby", seat: 0.21, front: true, pies: 0.9613 },  // detrás del mostrador de recepción
+  diana:    { palette: 4, zone: "lobby", seat: 0.3959, front: true, pies: 0.9677 },  // detrás del mostrador de recepción
   minerva:  { palette: 1, zone: "lobby" },
-  orion:    { palette: 0, zone: "despacho", seat: 0.25, front: true },
+  orion:    { palette: 0, zone: "despacho" },
   dedalo:   { palette: 3, zone: "despacho" },
   pluto:    { palette: 2, zone: "salon" },
   atlas:    { palette: 5, zone: "salon" },
   clio:     { palette: 1, zone: "salon" },
   midas:    { palette: 3, zone: "salon" },
-  venus:    { palette: 5, zone: "studio", seat: 0.242 },
-  athena:   { palette: 1, zone: "studio", seat: 0.348 },
-  helios:   { palette: 2, zone: "studio", seat: 0.464 },
-  apollo:   { palette: 0, zone: "studio", seat: 0.574 },
+  venus:    { palette: 5, zone: "studio" },
+  athena:   { palette: 1, zone: "studio" },
+  helios:   { palette: 2, zone: "studio" },
+  apollo:   { palette: 0, zone: "studio" },
   kronos:   { palette: 4, zone: "meeting" },
   demeter:  { palette: 2, zone: "meeting" },
   odiseo:   { palette: 3, zone: "meeting" },

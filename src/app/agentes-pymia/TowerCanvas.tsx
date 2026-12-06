@@ -1,11 +1,15 @@
 "use client";
 
 /**
- * PYMIA.LAT — la torre de cinco plantas con el equipo de agentes.
+ * PYMIA.LAT — la torre realista con el equipo de agentes.
  *
- * Fondo: el skyline de Dubái cubre la pantalla y la torre realista va al centro,
- * a todo el alto. Las coordenadas son fracciones de la torre (0-1), así que la
- * escena se ve igual a cualquier tamaño.
+ * Fondo: el skyline de Dubái cubre la pantalla y la torre va al centro, a todo
+ * el alto: arriba la oficina del dueño, debajo las cinco plantas del equipo, y a
+ * la izquierda la columna de ascensores. Las coordenadas son fracciones de la
+ * torre (0-1), así que la escena se ve igual a cualquier tamaño.
+ *
+ * Al hacer clic en un agente, camina al ascensor, sube a tu oficina y ahí se
+ * abre el chat; al cerrarlo, vuelve a su piso.
  *
  * Lo vivo: cada subagente que lanza la sesión de Claude Code aparece en el
  * estudio mientras trabaja, con lo que está haciendo en su etiqueta.
@@ -20,23 +24,27 @@ import { ChatModal } from "./ChatModal";
 import { AjustesModal } from "./AjustesModal";
 
 // ─── Geometría de la torre ─────────────────────────────────────────────────────
-// public/pymia/torre-real.webp: cinco plantas realistas apiladas (1508×2195).
-// Las coordenadas de zonas y pisos son fracciones de esa imagen.
-const TORRE_W = 1508;
-const TORRE_H = 2195;
-const FLOOR_Y = [0.1845, 0.3827, 0.5809, 0.779, 0.9772]; // línea de pies de cada planta
-const PISO_ALTO = 435 / TORRE_H; // alto de una planta, en fracción de la torre
-const SPRITE_ALTO = 0.55; // alto del personaje, en fracción del alto de una planta
+// public/pymia/torre-real.webp (1972×2630): seis plantas de 435 px, con la
+// columna de ascensores (440 px) a la izquierda. Planta 0 = tu oficina.
+const TORRE_W = 1972;
+const TORRE_H = 2630;
+const PISO_PX = 435;
+const TAPA_PX = 20;
+const FLOOR_Y = [0.154, 0.3194, 0.4848, 0.6502, 0.8156, 0.981]; // línea de pies de cada planta
+const PISO_ALTO = PISO_PX / TORRE_H;
+const SPRITE_ALTO = 0.56; // alto de una persona, en fracción del alto de una planta
 const MARGEN_SUP = 0.09; // aire sobre la torre (fracción de la pantalla) para el cartel del techo
-// Skyline de fondo (public/pymia/dubai-skyline.webp): dónde está el Burj Khalifa.
-const BURJ_X = 0.586;
-const FRAME_W = 16;
-const FRAME_H = 32;
+const BURJ_X = 0.586; // dónde está el Burj Khalifa en public/pymia/dubai-skyline.webp
+// Ascensor izquierdo: centro de la puerta y el recorte con las puertas abiertas.
+const ASC_X = 131 / TORRE_W;
+const ASC_ABIERTO = { x: 24, w: 198 }; // parte de public/pymia/ascensor-abierto.webp que se usa (puerta izquierda)
+const ASC_VISOR = { x: 105, y: 63, w: 50, h: 10 }; // visor sobre la puerta, relativo al techo de la planta
+// Tu oficina: dónde se para el agente que llamaste, frente a tu escritorio.
+const OFICINA = { piso: 0, x: 0.432 };
 // El mostrador de recepción, en píxeles de la torre: se vuelve a dibujar
 // encima de DIANA para que quede detrás.
-const MOSTRADOR = { x: 222, y: 2030, w: 200, h: 102 };
-
-
+const MOSTRADOR = { x: 686, y: 2465, w: 200, h: 102 };
+const NOMBRE_PISO = ["5", "4", "3", "2", "1", "PB"];
 
 const STATE_LABEL: Record<MultiAgentState, string> = {
   idle: "Trabajando",
@@ -115,18 +123,30 @@ function cartel(
   ctx.restore();
 }
 
-const WALK_SPEED = 0.035; // fracción del ancho por segundo
-const WALK_FPS = 6;
-const TYPE_FPS = 3;
+const WALK_SPEED = 0.03; // fracción del ancho de la torre por segundo
+const PRISA = 3.6; // cuánto más rápido caminan cuando los llamás
+const SUBIDA = 2.6; // plantas por segundo del ascensor
 
 // ─── Estado de animación ───────────────────────────────────────────────────────
+type Fase = "aAscensor" | "entrando" | "viajando" | "aDestino" | "llego";
+interface Viaje {
+  fase: Fase;
+  destinoPiso: number;
+  destinoX: number;
+  reloj: number;
+  /** De ida a tu oficina; si no, de vuelta a su piso. */
+  ida: boolean;
+  alLlegar?: () => void;
+}
 interface Actor {
   t: Tenant;
   x: number;
+  piso: number;
   target: number;
   facing: 1 | -1;
   pauseLeft: number;
   clock: number;
+  viaje?: Viaje;
 }
 
 function rand(a: number, b: number) {
@@ -136,11 +156,24 @@ function rand(a: number, b: number) {
 function makeActor(t: Tenant, x?: number): Actor {
   const z = ZONES[t.zone];
   const start = t.seat ?? x ?? rand(z.from, z.to);
-  return { t, x: start, target: start, facing: Math.random() < 0.5 ? 1 : -1, pauseLeft: rand(0.5, 4), clock: Math.random() * 10 };
+  return { t, x: start, piso: z.floor, target: start, facing: Math.random() < 0.5 ? 1 : -1, pauseLeft: rand(0.5, 6), clock: Math.random() * 10 };
+}
+
+/** Camina hacia `meta`; devuelve true al llegar. */
+function caminar(a: Actor, meta: number, v: number): boolean {
+  const d = meta - a.x;
+  if (Math.abs(d) <= v) {
+    a.x = meta;
+    return true;
+  }
+  a.x += Math.sign(d) * v;
+  a.facing = d > 0 ? 1 : -1;
+  return false;
 }
 
 function step(a: Actor, dt: number) {
   a.clock += dt;
+  if (a.viaje) return;
   if (a.t.seat !== undefined) return;
   const z = ZONES[a.t.zone];
   if (a.pauseLeft > 0) {
@@ -148,37 +181,10 @@ function step(a: Actor, dt: number) {
     if (a.pauseLeft <= 0) a.target = rand(z.from, z.to);
     return;
   }
-  const d = a.target - a.x;
-  const move = WALK_SPEED * dt;
-  if (Math.abs(d) <= move) {
-    a.x = a.target;
-    a.pauseLeft = rand(2, 7);
-  } else {
-    a.x += Math.sign(d) * move;
-    a.facing = d > 0 ? 1 : -1;
-  }
+  if (caminar(a, a.target, WALK_SPEED * dt)) a.pauseLeft = rand(3, 9);
 }
 
-// Lámina con el tono ya girado, horneada una sola vez por (paleta, tono).
-const sheetCache = new Map<string, HTMLCanvasElement>();
-function sheetFor(images: HTMLImageElement[], palette: number, hue: number): HTMLCanvasElement | null {
-  const img = images[palette];
-  if (!img || !img.complete || !img.naturalWidth) return null;
-  const key = `${palette}:${hue}`;
-  let c = sheetCache.get(key);
-  if (!c) {
-    c = document.createElement("canvas");
-    c.width = img.naturalWidth;
-    c.height = img.naturalHeight;
-    const cx = c.getContext("2d")!;
-    if (hue) cx.filter = `hue-rotate(${hue}deg)`;
-    cx.drawImage(img, 0, 0);
-    sheetCache.set(key, c);
-  }
-  return c;
-}
-
-function hashPalette(id: string) {
+function hashId(id: string) {
   let h = 0;
   for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return h;
@@ -192,6 +198,7 @@ export function TowerCanvas() {
   liveRef.current = agents;
   const [elegido, setElegido] = useState<{ agente: Tenant; avatar: string | null; abrirVoz?: boolean } | null>(null);
   const retratoRef = useRef<(t: Tenant) => string | null>(() => null);
+  const volverRef = useRef<(id: string) => void>(() => {});
   const [ajustes, setAjustes] = useState(false);
 
   useEffect(() => {
@@ -199,18 +206,35 @@ export function TowerCanvas() {
     const wrap = wrapRef.current!;
     const ctx = canvas.getContext("2d")!;
 
-    const torre = new Image();
-    torre.src = "/pymia/torre-real.webp";
-    const cielo = new Image();
-    cielo.src = "/pymia/dubai-skyline.webp";
-    const sheets = Array.from({ length: 6 }, (_, i) => {
+    const cargar = (src: string) => {
       const im = new Image();
-      im.src = `/pymia/chars/char_${i}.png`;
+      im.src = src;
       return im;
-    });
+    };
+    const torre = cargar("/pymia/torre-real.webp");
+    const cielo = cargar("/pymia/dubai-skyline.webp");
+    const ascAbierto = cargar("/pymia/ascensor-abierto.webp");
+    // Una figura realista por agente (public/pymia/gente/<id>.webp, de cuerpo
+    // entero y mirando hacia la izquierda); los subagentes usan dos genéricas.
+    const figuras = new Map<string, HTMLImageElement>();
+    const figura = (id: string) => {
+      let im = figuras.get(id);
+      if (!im) {
+        im = cargar(`/pymia/gente/${id}.webp`);
+        figuras.set(id, im);
+      }
+      return im;
+    };
+    const lista = (im: HTMLImageElement) => im.complete && im.naturalWidth > 0;
 
     const actors: Actor[] = TEAM.map((t) => makeActor(t));
     const subs = new Map<string, Actor>();
+
+    // Ascensor: en qué planta está la cabina y hasta cuándo está abierta cada puerta.
+    let cabina = 5;
+    const puertaHasta = new Map<number, number>();
+    let ahora = 0;
+    const abrirPuerta = (piso: number, seg: number) => puertaHasta.set(piso, Math.max(puertaHasta.get(piso) ?? 0, ahora + seg));
 
     // El canvas ocupa toda la pantalla: el skyline la cubre y la torre va al centro.
     const resize = () => {
@@ -239,19 +263,81 @@ export function TowerCanvas() {
       }
       return null;
     };
-    // Retrato para la cabecera del chat: el cuadro de frente, con su tono.
+    // Retrato para la cabecera del chat: cabeza y hombros de su figura.
     const retrato = (t: Tenant): string | null => {
-      const sheet = sheetFor(sheets, t.palette, t.hue ?? 0);
-      if (!sheet) return null;
-      const fw = sheet.width / 7;
-      const fh = sheet.height / 3;
+      const im = figura(t.id);
+      if (!lista(im)) return null;
+      const lado = im.naturalWidth * 0.8;
       const c = document.createElement("canvas");
-      c.width = fw;
-      c.height = fh;
-      c.getContext("2d")!.drawImage(sheet, fw, 0, fw, fh, 0, 0, fw, fh);
+      c.width = 160;
+      c.height = 160;
+      const x = c.getContext("2d")!;
+      x.fillStyle = "#0b1a2a";
+      x.fillRect(0, 0, 160, 160);
+      x.drawImage(im, (im.naturalWidth - lado) / 2, 0, lado, lado, 0, 0, 160, 160);
       return c.toDataURL();
     };
     retratoRef.current = retrato;
+
+    // Viajes en ascensor: a tu oficina cuando lo llamás, y de vuelta a su piso.
+    const llamar = (a: Actor, alLlegar: () => void) => {
+      if (a.viaje && a.viaje.fase === "llego" && a.viaje.ida) return alLlegar();
+      if (a.viaje) return;
+      a.viaje = { fase: "aAscensor", destinoPiso: OFICINA.piso, destinoX: OFICINA.x, reloj: 0, ida: true, alLlegar };
+    };
+    volverRef.current = (id: string) => {
+      const a = actors.find((x) => x.t.id === id);
+      if (!a || !a.viaje || !a.viaje.ida) return;
+      const z = ZONES[a.t.zone];
+      a.viaje = { fase: "aAscensor", destinoPiso: z.floor, destinoX: a.t.seat ?? rand(z.from, z.to), reloj: 0, ida: false };
+    };
+    const avanzarViaje = (a: Actor, dt: number) => {
+      const v = a.viaje!;
+      v.reloj += dt;
+      const paso = WALK_SPEED * PRISA * dt;
+      if (v.fase === "aAscensor") {
+        if (caminar(a, ASC_X, paso)) {
+          abrirPuerta(a.piso, 1.4);
+          v.fase = "entrando";
+          v.reloj = 0;
+        }
+      } else if (v.fase === "entrando") {
+        // Espera a la cabina, entra y se cierran las puertas.
+        cabina = a.piso;
+        if (v.reloj > 0.9) {
+          v.fase = "viajando";
+          v.reloj = 0;
+        }
+      } else if (v.fase === "viajando") {
+        const d = v.destinoPiso - cabina;
+        const m = SUBIDA * dt;
+        if (Math.abs(d) <= m) {
+          cabina = v.destinoPiso;
+          a.piso = v.destinoPiso;
+          a.x = ASC_X;
+          abrirPuerta(a.piso, 1.4);
+          v.fase = "aDestino";
+          v.reloj = 0;
+        } else cabina += Math.sign(d) * m;
+      } else if (v.fase === "aDestino") {
+        if (v.reloj < 0.5) return; // sale cuando se abren las puertas
+        if (caminar(a, v.destinoX, paso)) {
+          if (v.ida) {
+            v.fase = "llego";
+            a.facing = -1;
+            const cb = v.alLlegar;
+            v.alLlegar = undefined;
+            cb?.();
+          } else {
+            a.viaje = undefined;
+            a.target = a.x;
+            a.pauseLeft = rand(2, 6);
+          }
+        }
+      }
+    };
+    const enCabina = (a: Actor) => a.viaje?.fase === "viajando" || (a.viaje?.fase === "entrando" && a.viaje.reloj > 0.45);
+
     // El agente bajo el mouse muestra su etiqueta completa (nombre y cargo).
     let encima: string | null = null;
     const onMove = (e: MouseEvent) => {
@@ -261,13 +347,16 @@ export function TowerCanvas() {
     };
     const onClick = (e: MouseEvent) => {
       const t = enPunto(e);
-      if (t) setElegido({ agente: t, avatar: retrato(t) });
+      if (!t) return;
+      const a = actors.find((x) => x.t.id === t.id);
+      if (!a) return setElegido({ agente: t, avatar: retrato(t) });
+      llamar(a, () => setElegido({ agente: t, avatar: retrato(t) }));
     };
     canvas.addEventListener("mousemove", onMove);
     canvas.addEventListener("click", onClick);
 
     // Etiqueta: solo el nombre; con el mouse encima, también el cargo.
-    const drawLabel = (cx: number, bottom: number, name: string, status: string | null, fs: number) => {
+    const medirLabel = (name: string, status: string | null, fs: number) => {
       const pad = fs * 0.45;
       ctx.font = `600 ${fs}px ${FONT_FAMILY}`;
       let w = ctx.measureText(name).width;
@@ -275,8 +364,11 @@ export function TowerCanvas() {
         ctx.font = `${fs * 0.92}px ${FONT_FAMILY}`;
         w = Math.max(w, ctx.measureText(status).width);
       }
-      w += pad * 2;
-      const h = fs * (status ? 2.15 : 1.1) + pad * 1.6;
+      return { w: w + pad * 2, h: fs * (status ? 2.15 : 1.1) + pad * 1.6 };
+    };
+    const drawLabel = (cx: number, bottom: number, name: string, status: string | null, fs: number) => {
+      const pad = fs * 0.45;
+      const { w, h } = medirLabel(name, status, fs);
       const x = Math.round(cx - w / 2);
       const y = Math.round(bottom - h);
       ctx.fillStyle = LABEL_BG;
@@ -304,13 +396,13 @@ export function TowerCanvas() {
     const frame = (now: number) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
+      ahora += dt;
 
       // Sesión viva → subagentes en el estudio.
       const live = liveRef.current;
       for (const [id, e] of live) {
         if (e.role !== "sub" || subs.has(id)) continue;
-        const pal = hashPalette(id) % 6;
-        subs.set(id, makeActor({ id, name: e.agentType ? `Subagente ${e.agentType}` : "Subagente", status: STATE_LABEL[e.state], palette: pal, hue: (hashPalette(id) >> 3) % 360, zone: "studio" }));
+        subs.set(id, makeActor({ id, name: e.agentType ? `Subagente ${e.agentType}` : "Subagente", status: STATE_LABEL[e.state], palette: 0, zone: "studio" }));
       }
       for (const [id, a] of subs) {
         const e = live.get(id);
@@ -319,7 +411,10 @@ export function TowerCanvas() {
       }
 
       const all = [...actors, ...subs.values()];
-      all.forEach((a) => step(a, dt));
+      for (const a of all) {
+        step(a, dt);
+        if (a.viaje) avanzarViaje(a, dt);
+      }
 
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -341,7 +436,7 @@ export function TowerCanvas() {
       ctx.imageSmoothingQuality = "high";
       ctx.fillStyle = "#0b0814";
       ctx.fillRect(0, 0, W, H);
-      if (cielo.complete && cielo.naturalWidth) {
+      if (lista(cielo)) {
         // El skyline cubre la pantalla, un poco ampliado, con el Burj Khalifa
         // en el espacio libre a la derecha de la torre.
         const ch = Math.max(H * 1.12, (W / cielo.naturalWidth) * cielo.naturalHeight);
@@ -350,7 +445,7 @@ export function TowerCanvas() {
         const ox = Math.min(Math.max(BURJ_X * cw - libre, 0), cw - W);
         ctx.drawImage(cielo, -ox, H - ch, cw, ch);
       }
-      if (torre.complete && torre.naturalWidth) {
+      if (lista(torre)) {
         ctx.save();
         ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
         ctx.shadowBlur = 40 * k;
@@ -358,84 +453,94 @@ export function TowerCanvas() {
         ctx.restore();
       }
 
-      // Carteles del edificio, detrás de los agentes.
-      // Techo: el cartel grande, parado sobre la losa con dos patas.
-      const cw0 = tw * 0.34;
+      // Ascensor: puertas abiertas donde toca y el visor con la planta de la cabina.
+      for (let p = 0; p < NOMBRE_PISO.length; p++) {
+        const techo = ty + (TAPA_PX + p * PISO_PX) * k;
+        if ((puertaHasta.get(p) ?? 0) > ahora && lista(ascAbierto)) {
+          const s = ascAbierto.naturalWidth / 440;
+          ctx.drawImage(ascAbierto, (ASC_ABIERTO.x - 24) * s, 0, ASC_ABIERTO.w * s, ascAbierto.naturalHeight, tx + ASC_ABIERTO.x * k, techo, ASC_ABIERTO.w * k, ascAbierto.naturalHeight / s * k);
+        }
+        const v = ASC_VISOR;
+        ctx.fillStyle = "#ffb347";
+        ctx.font = `700 ${v.h * 1.05 * k}px ${FONT_FAMILY}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(NOMBRE_PISO[Math.round(cabina)], tx + (v.x + v.w / 2) * k, techo + (v.y + v.h / 2) * k);
+      }
+
+      // El cartel del techo, parado sobre la losa con dos patas.
+      const cw0 = tw * 0.3;
       const chh = H * MARGEN_SUP * 0.62;
-      const cx0 = tx + (tw - cw0) / 2;
+      const cx0 = tx + tw * 0.235 + (tw * 0.765 - cw0) / 2;
       const cy0 = ty - chh - H * MARGEN_SUP * 0.22;
       ctx.fillStyle = "#1b2130";
       ctx.fillRect(cx0 + cw0 * 0.2, cy0 + chh, 4 * k + 2, ty - cy0 - chh);
       ctx.fillRect(cx0 + cw0 * 0.8, cy0 + chh, 4 * k + 2, ty - cy0 - chh);
       cartel(ctx, cx0, cy0, cw0, chh, { lema: true, circulo: true, marco: "rgba(0, 229, 209, 0.75)", brillo: true });
-      // Estudio: un cuadro con el logo en la pared izquierda.
-      cartel(ctx, tx + 120 * k, ty + 960 * k, 110 * k, 150 * k, { lema: true, circulo: true, marco: "#d8c2a8" });
-      // Sala de reuniones: en la viga, debajo de la sala.
-      cartel(ctx, tx + 960 * k, ty + 1732 * k, 300 * k, 26 * k, { marco: "rgba(0, 229, 209, 0.7)", brillo: true });
 
       const sh = SPRITE_ALTO * piso;
-      const sw = (sh * FRAME_W) / FRAME_H;
 
       // Primero los cuerpos, después todas las etiquetas encima.
-      const labels: [number, number, Tenant][] = [];
+      const labels: [number, number, Tenant, string | null][] = [];
       const nuevos: typeof hits = [];
-      const order = [...all].sort((p, q) => ZONES[p.t.zone].floor - ZONES[q.t.zone].floor || p.x - q.x);
+      const order = [...all].sort((p, q) => p.piso - q.piso || p.x - q.x);
       for (const a of order) {
-        const sheet = sheetFor(sheets, a.t.palette, a.t.hue ?? 0);
-        const feet = Y(a.t.pies ?? FLOOR_Y[ZONES[a.t.zone].floor]);
+        if (enCabina(a)) continue;
+        const im = figura(subs.has(a.t.id) ? `generico${(hashId(a.t.id) % 2) + 1}` : a.t.id);
+        const feet = Y(a.t.pies !== undefined && !a.viaje ? a.t.pies : FLOOR_Y[a.piso]);
         const cx = X(a.x);
-        const left = Math.round(cx - sw / 2);
-        const top = Math.round(feet - sh);
-        if (sheet) {
-          // Dos formatos de lámina: la clásica de 16×32, con el perfil
-          // mirando a la derecha, y la de alta resolución de 64×128, que mira
-          // a la izquierda y se ve mejor reducida con suavizado.
-          const fw = sheet.width / 7;
-          const fh = sheet.height / 3;
-          const hiRes = fw > FRAME_W;
-          ctx.imageSmoothingEnabled = hiRes;
-          ctx.imageSmoothingQuality = "high";
-          let row = 0;
-          let col = 1;
-          let flip = false;
-          if (a.t.seat !== undefined) {
-            row = a.t.front ? 0 : 1;
-            col = 3 + (Math.floor(a.clock * TYPE_FPS) % 2);
-          } else if (a.pauseLeft <= 0) {
-            row = 2;
-            col = [0, 1, 2, 1][Math.floor(a.clock * WALK_FPS) % 4];
-            flip = hiRes ? a.facing > 0 : a.facing < 0;
-          }
-          if (flip) {
+        const andando = a.viaje ? a.viaje.fase === "aAscensor" || (a.viaje.fase === "aDestino" && a.viaje.reloj >= 0.5) : a.pauseLeft <= 0 && a.t.seat === undefined;
+        const bob = andando ? Math.abs(Math.sin(a.clock * 7)) * sh * 0.012 : 0;
+        const w = lista(im) ? (sh * im.naturalWidth) / im.naturalHeight : sh * 0.27;
+        const top = feet - sh - bob;
+        // Sombra en el piso.
+        ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
+        ctx.beginPath();
+        ctx.ellipse(cx, feet, w * 0.42, sh * 0.028, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (lista(im)) {
+          // La figura mira a la izquierda: al caminar a la derecha se espeja.
+          if (a.facing > 0 && andando) {
             ctx.save();
-            ctx.translate(left + sw, top);
+            ctx.translate(cx + w / 2, top);
             ctx.scale(-1, 1);
-            ctx.drawImage(sheet, col * fw, row * fh, fw, fh, 0, 0, sw, sh);
+            ctx.drawImage(im, 0, 0, w, sh);
             ctx.restore();
           } else {
-            ctx.drawImage(sheet, col * fw, row * fh, fw, fh, left, top, sw, sh);
+            ctx.drawImage(im, cx - w / 2, top, w, sh);
           }
         }
-        labels.push([cx, top + sh * 0.1, a.t]);
-        if (clicable(a.t)) nuevos.push({ x: left + sw * 0.15, y: top + sh * 0.08, w: sw * 0.7, h: sh * 0.92, t: a.t });
+        const estado = a.viaje ? (a.viaje.ida ? (a.viaje.fase === "llego" ? "En tu oficina" : "Va a tu oficina") : "Vuelve a su piso") : null;
+        labels.push([cx, top - sh * 0.02, a.t, estado]);
+        if (clicable(a.t)) nuevos.push({ x: cx - w * 0.4, y: top, w: w * 0.8, h: sh, t: a.t });
       }
-      ctx.imageSmoothingEnabled = true;
-      // Recepción: el mostrador se vuelve a dibujar delante de DIANA, con la placa del logo.
-      if (torre.complete && torre.naturalWidth) {
+      // Recepción: el mostrador se vuelve a dibujar delante de DIANA.
+      if (lista(torre)) {
         const m = MOSTRADOR;
         ctx.drawImage(torre, m.x, m.y, m.w, m.h, tx + m.x * k, ty + m.y * k, m.w * k, m.h * k);
       }
-      cartel(ctx, tx + 250 * k, ty + 2050 * k, 150 * k, 50 * k, { lema: true, marco: "rgba(0, 229, 209, 0.6)" });
 
       const fs = LABEL_FONT * piso;
-      let arriba: [number, number, Tenant] | null = null;
+      let arriba: (typeof labels)[number] | null = null;
+      // Si dos etiquetas se pisan, la de la derecha sube un escalón (hasta dos, para no invadir el piso de arriba).
+      const puestas: { x: number; y: number; w: number; h: number }[] = [];
       for (const l of labels) {
         if (l[2].id === encima) { arriba = l; continue; }
-        const caja = drawLabel(l[0], l[1], l[2].name, null, fs);
+        const { w, h } = medirLabel(l[2].name, l[3], fs);
+        let bottom = l[1];
+        const x = l[0] - w / 2;
+        for (let n = 0; n < 2; n++) {
+          const y = bottom - h;
+          const choca = puestas.some((q) => x < q.x + q.w + 2 && x + w + 2 > q.x && y < q.y + q.h + 2 && y + h + 2 > q.y);
+          if (!choca) break;
+          bottom -= h + fs * 0.25;
+        }
+        const caja = drawLabel(l[0], bottom, l[2].name, l[3], fs);
+        puestas.push(caja);
         if (clicable(l[2])) nuevos.push({ ...caja, t: l[2] });
       }
       if (arriba) {
-        const caja = drawLabel(arriba[0], arriba[1], arriba[2].name, arriba[2].status, fs);
+        const caja = drawLabel(arriba[0], arriba[1], arriba[2].name, arriba[3] ?? arriba[2].status, fs);
         if (clicable(arriba[2])) nuevos.push({ ...caja, t: arriba[2] });
       }
       hits = nuevos;
@@ -470,12 +575,17 @@ export function TowerCanvas() {
     };
   }, []);
 
+  const cerrarChat = () => {
+    if (elegido) volverRef.current(elegido.agente.id);
+    setElegido(null);
+  };
+
   return (
     <div ref={wrapRef} style={{ position: "fixed", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "#0b0814" }}>
       <canvas ref={canvasRef} style={{ display: "block" }} />
       <button className="ajustes__boton pixel-ui" onClick={() => setAjustes(true)}>⚙ AJUSTES</button>
       {elegido && (
-        <ChatModal key={elegido.agente.id} agente={elegido.agente} avatar={elegido.avatar} abrirVoz={elegido.abrirVoz} onClose={() => setElegido(null)} />
+        <ChatModal key={elegido.agente.id} agente={elegido.agente} avatar={elegido.avatar} abrirVoz={elegido.abrirVoz} onClose={cerrarChat} />
       )}
       {ajustes && (
         <AjustesModal

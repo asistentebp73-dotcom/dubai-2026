@@ -46,8 +46,65 @@ const LABEL_BORDER = "rgba(140, 130, 200, 0.85)";
 const LABEL_NAME = "#9fb4ff";
 const LABEL_TEXT = "#f2f2f7";
 const LABEL_FONT = 14; // en píxeles de cuadro
-const TITLE = "PYMIA.LAT HQ";
 const FONT_FAMILY = "'FS Pixel Sans', monospace";
+
+// ─── Marca: el logo de Pymia (PYM claro, IA turquesa, sobre azul noche) ────────
+const LOGO = { fondo: "#071828", pym: "#e8f4ff", ia: "#00e5d1", lema: "#8fb3cf" };
+const LOGO_FONT = "'Lato', 'Segoe UI', Arial, sans-serif";
+
+/** Cartel con el logo, en píxeles del canvas. */
+function cartel(
+  ctx: CanvasRenderingContext2D,
+  x: number, y: number, w: number, h: number,
+  op: { lema?: boolean; circulo?: boolean; marco?: string; brillo?: boolean } = {},
+) {
+  ctx.save();
+  if (op.brillo) {
+    ctx.shadowColor = "rgba(0, 229, 209, 0.55)";
+    ctx.shadowBlur = h * 0.35;
+  }
+  ctx.fillStyle = LOGO.fondo;
+  ctx.fillRect(x, y, w, h);
+  ctx.shadowBlur = 0;
+  ctx.shadowColor = "transparent";
+  if (op.circulo) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    const r = Math.min(w, h) * 0.26;
+    ctx.fillStyle = LOGO.ia;
+    ctx.beginPath();
+    ctx.arc(x + w - r * 0.35, y + r * 0.35, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.font = `800 100px ${LOGO_FONT}`;
+  const ancho = ctx.measureText("PYM").width + ctx.measureText("IA").width;
+  const fs = Math.min((100 * w * 0.74) / ancho, h * (op.lema ? 0.5 : 0.68));
+  ctx.font = `800 ${fs}px ${LOGO_FONT}`;
+  const w1 = ctx.measureText("PYM").width;
+  const x0 = x + (w - w1 - ctx.measureText("IA").width) / 2;
+  const base = op.lema ? y + h * 0.56 : y + h / 2 + fs * 0.36;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = LOGO.pym;
+  ctx.fillText("PYM", x0, base);
+  ctx.fillStyle = LOGO.ia;
+  ctx.fillText("IA", x0 + w1, base);
+  if (op.lema) {
+    ctx.font = `700 ${fs * 0.36}px ${LOGO_FONT}`;
+    ctx.fillStyle = LOGO.lema;
+    ctx.fillText("IA para PyMEs", x0 + fs * 0.04, base + fs * 0.55);
+  }
+  if (op.marco) {
+    const lw = Math.max(1, Math.min(w, h) * 0.05);
+    ctx.strokeStyle = op.marco;
+    ctx.lineWidth = lw;
+    ctx.strokeRect(x + lw / 2, y + lw / 2, w - lw, h - lw);
+  }
+  ctx.restore();
+}
 
 const WALK_SPEED = 0.035; // fracción del ancho por segundo
 const WALK_FPS = 6;
@@ -251,6 +308,16 @@ export function TowerCanvas() {
       if (bg.complete && bg.naturalWidth) ctx.drawImage(bg, 0, 0, W, H);
 
       const s = W / BG_W; // píxeles de pantalla por píxel de cuadro
+
+      // Carteles del edificio, detrás de los agentes.
+      // Azotea: un cartel sobre la pileta, con dos patas hasta el borde.
+      ctx.fillStyle = "#1a1426";
+      ctx.fillRect(0.47 * W, 0.135 * H, 3 * s, 0.03 * H);
+      ctx.fillRect(0.567 * W, 0.135 * H, 3 * s, 0.03 * H);
+      cartel(ctx, 0.445 * W, 0.075 * H, 0.15 * W, 0.063 * H, { lema: true, circulo: true, marco: "rgba(0, 229, 209, 0.7)", brillo: true });
+      // Estudio: el póster de la pared.
+      cartel(ctx, 0.2664 * W, 0.4648 * H, 0.0308 * W, 0.0889 * H, { lema: true, circulo: true, marco: "#d8c2a8" });
+
       const sw = FRAME_W * SPRITE_SCALE * s;
       const sh = FRAME_H * SPRITE_SCALE * s;
 
@@ -297,21 +364,30 @@ export function TowerCanvas() {
         labels.push([cx, top + sh * 0.12, a.t]);
         if (clicable(a.t)) nuevos.push({ x: left + sw * 0.2, y: top + sh * 0.1, w: sw * 0.6, h: sh * 0.9, t: a.t });
       }
+      // Recepción: la placa del mostrador va delante de DIANA, que queda detrás.
+      cartel(ctx, 0.302 * W, 0.94 * H, 0.06 * W, 0.032 * H, { lema: true, marco: "rgba(0, 229, 209, 0.6)" });
+
       for (const [cx, bottom, t] of labels) {
         const caja = drawLabel(cx, bottom, t.name, t.status, s);
         if (clicable(t)) nuevos.push({ ...caja, t });
       }
       hits = nuevos;
 
-      // Rótulo del edificio.
-      ctx.font = `${9 * s}px ${FONT_FAMILY}`;
-      ctx.textAlign = "right";
+      // Rótulo del edificio, con los colores del logo: PYM + IA + ".LAT HQ".
+      ctx.font = `800 ${15 * s}px ${LOGO_FONT}`;
+      ctx.textAlign = "left";
       ctx.textBaseline = "top";
-      ctx.letterSpacing = `${2 * s}px`;
-      ctx.fillStyle = "rgba(10, 10, 20, 0.9)";
-      ctx.fillText(TITLE, W - 18 * s + s, 16 * s + s);
-      ctx.fillStyle = "rgba(255, 245, 230, 0.82)";
-      ctx.fillText(TITLE, W - 18 * s, 16 * s);
+      ctx.letterSpacing = `${1 * s}px`;
+      const partes: [string, string][] = [["PYM", LOGO.pym], ["IA", LOGO.ia], [".LAT HQ", LOGO.pym]];
+      const total = partes.reduce((n, [t]) => n + ctx.measureText(t).width, 0);
+      let tx = W - 18 * s - total;
+      for (const [t, color] of partes) {
+        ctx.fillStyle = "rgba(7, 24, 40, 0.85)";
+        ctx.fillText(t, tx + s, 14 * s + s);
+        ctx.fillStyle = color;
+        ctx.fillText(t, tx, 14 * s);
+        tx += ctx.measureText(t).width;
+      }
       ctx.letterSpacing = "0px";
 
       raf = requestAnimationFrame(frame);

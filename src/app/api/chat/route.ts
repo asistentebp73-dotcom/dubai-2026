@@ -1,13 +1,16 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { leerConfig, MODELO_POR_DEFECTO } from "@/lib/config";
+import { cerebroDe, GEMINI_POR_DEFECTO, leerConfig, MODELO_POR_DEFECTO } from "@/lib/config";
+import { conversarGemini, ErrorGemini, preguntarGemini } from "@/lib/gemini";
+import { sumarUso, topeAlcanzado } from "@/lib/uso";
 import { ASPECTOS_IMAGEN, claudeEnVertex, cuentaVertex, generarImagen, generarVideo } from "@/lib/vertex";
 import { areaDe, buscarAgente } from "@/app/agentes-pymia/equipo";
 import { FICHAS } from "@/app/agentes-pymia/fichas";
 import { agenteCatalogo, CATALOGO, nombreArea } from "@/lib/catalogo";
 
 /**
- * El cerebro de cada agente: Claude con el rol del agente como system prompt.
- * Piensa con Claude en Vertex AI (o con la llave de Claude, si se elige en Ajustes).
+ * El cerebro de cada agente, con su rol como system prompt. Piensa con Gemini en
+ * Vertex AI, con Claude en Vertex o con la llave de Claude, según Ajustes.
+ * Cada respuesta, imagen y video cuenta para el tope diario (src/lib/uso.ts).
  * Con Vertex configurado, cualquier agente puede crear imágenes (Nano Banana) y
  * videos (Veo). Responde en streaming como texto plano; las imágenes y videos
  * van como marcas [[imagen:url]] / [[video:url]] que el chat convierte en medios.
@@ -170,7 +173,7 @@ interface Contexto {
 }
 
 /** Ejecuta una herramienta y devuelve [marca para el chat, texto para Claude]. */
-async function ejecutar(bloque: Anthropic.Beta.BetaToolUseBlock, ctx: Contexto): Promise<{ marca: string; resultado: string }> {
+async function ejecutar(bloque: { name: string; input: unknown }, ctx: Contexto): Promise<{ marca: string; resultado: string }> {
   if (bloque.name === "derivar_a_experto") {
     const e = bloque.input as { experto?: string; caso?: string };
     const destino = agenteCatalogo(e.experto ?? "");
@@ -207,15 +210,20 @@ async function ejecutar(bloque: Anthropic.Beta.BetaToolUseBlock, ctx: Contexto):
   const e = bloque.input as { prompt?: string; aspecto?: string; segundos?: number };
   const prompt = (e.prompt ?? "").trim();
   if (!prompt) throw new Error("Falta el prompt.");
+  const tipo = bloque.name === "generar_video" ? "videos" : "imagenes";
+  const tope = topeAlcanzado(tipo);
+  if (tope) throw new Error(tope);
   if (bloque.name === "generar_imagen") {
     const aspecto = (ASPECTOS_IMAGEN as readonly string[]).includes(e.aspecto ?? "") ? e.aspecto! : "1:1";
     const nombre = await generarImagen(prompt, aspecto);
+    sumarUso("imagenes");
     return { marca: `[[imagen:/api/media/${nombre}]]`, resultado: "Imagen creada y ya visible en el chat." };
   }
   if (bloque.name === "generar_video") {
     const aspecto = e.aspecto === "9:16" ? "9:16" : "16:9";
     const segundos = e.segundos === 4 || e.segundos === 6 ? e.segundos : 8;
     const nombre = await generarVideo(prompt, aspecto, segundos);
+    sumarUso("videos");
     return { marca: `[[video:/api/media/${nombre}]]`, resultado: "Video creado y ya visible en el chat." };
   }
   throw new Error(`Herramienta desconocida: ${bloque.name}`);
@@ -236,20 +244,28 @@ function herramientasDe(id: string, conMedios: boolean): Anthropic.Beta.BetaTool
   return lista;
 }
 
+/** Lo que se le pregunta a cada experto que convoca ORION. */
+function preguntaDeEquipo(caso: string) {
+  return `ORION reunió al equipo por este caso de una pyme:\n\n${caso}\n\nDa tu mirada desde tu área en no más de 90 palabras: qué ves, el riesgo principal y lo primero que harías. Sin saludo ni introducción.`;
+}
+
 export async function POST(req: Request) {
   const body = (await req.json()) as { agentId?: string; messages?: { role: string; content: string }[] };
   const c = leerConfig();
+  const agentId = body.agentId ?? "";
 
-  // Elegir cerebro: Claude en Vertex si hay cuenta de servicio (salvo que en Ajustes se elija la llave).
+  // Elegir cerebro según Ajustes: Gemini o Claude en Vertex, o la llave de Claude.
   const vertex = cuentaVertex();
-  const usarVertex = Boolean(vertex) && (c.cerebro ?? "vertex") === "vertex";
-  const client = usarVertex ? claudeEnVertex() : c.anthropicKey ? new Anthropic({ apiKey: c.anthropicKey }) : null;
-  if (!client) {
+  const cerebro = cerebroDe(c);
+  const usarGemini = cerebro === "gemini";
+  const usarVertex = cerebro === "vertex";
+  const client = usarGemini ? null : usarVertex ? claudeEnVertex() : c.anthropicKey ? new Anthropic({ apiKey: c.anthropicKey }) : null;
+  if ((usarGemini && !vertex) || (!usarGemini && !client)) {
     return Response.json({ error: "Configura Vertex o la llave de Claude en ⚙ Ajustes para darle cerebro a los agentes." }, { status: 412 });
   }
   const conMedios = Boolean(vertex);
 
-  const system = systemPrompt(body.agentId ?? "", conMedios);
+  const system = systemPrompt(agentId, conMedios);
   if (!system) return Response.json({ error: "Agente desconocido." }, { status: 400 });
 
   const conversacion: Anthropic.Beta.BetaMessageParam[] = (body.messages ?? [])
@@ -262,48 +278,87 @@ export async function POST(req: Request) {
     return Response.json({ error: "Falta el mensaje." }, { status: 400 });
   }
 
-  const modelo = c.anthropicModel || MODELO_POR_DEFECTO;
-  const abrir = () =>
-    client.beta.messages.stream({
-      model: modelo,
-      max_tokens: 64000,
-      output_config: { effort: "low" },
-      // En la API de Claude, si el modelo declina por política se reintenta solo con
-      // el modelo de respaldo. Vertex no ofrece este parámetro.
-      ...(usarVertex ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }),
-      system,
-      messages: conversacion,
-      tools: herramientasDe(body.agentId ?? "", conMedios),
-    });
+  // Tope diario: si ya se llegó, el agente no piensa (y no se gasta nada).
+  const tope = topeAlcanzado("mensajes");
+  if (tope) return Response.json({ error: tope }, { status: 429 });
+  sumarUso("mensajes");
+
+  const modelo = usarGemini ? c.geminiModel || GEMINI_POR_DEFECTO : c.anthropicModel || MODELO_POR_DEFECTO;
+  const herramientas = herramientasDe(agentId, conMedios);
 
   // Un experto convocado por ORION: su rol, una sola respuesta breve, sin herramientas.
+  // Cada uno cuenta como un mensaje para el tope diario.
   const consultar = async (id: string, caso: string) => {
     const rol = presentacionCatalogo(id);
     if (!rol) throw new Error("Experto desconocido.");
-    const r = await client.beta.messages.create({
+    const sinCupo = topeAlcanzado("mensajes");
+    if (sinCupo) throw new Error(sinCupo);
+    sumarUso("mensajes");
+    const sistema = `${rol}\n\nResponde siempre en español, en primera persona.`;
+    if (usarGemini) return preguntarGemini(modelo, sistema, preguntaDeEquipo(caso));
+    const r = await client!.beta.messages.create({
       model: modelo,
       max_tokens: 4000,
       output_config: { effort: "low" },
-      system: `${rol}\n\nResponde siempre en español, en primera persona.`,
-      messages: [
-        {
-          role: "user",
-          content: `ORION reunió al equipo por este caso de una pyme:\n\n${caso}\n\nDa tu mirada desde tu área en no más de 90 palabras: qué ves, el riesgo principal y lo primero que harías. Sin saludo ni introducción.`,
-        },
-      ],
+      system: sistema,
+      messages: [{ role: "user", content: preguntaDeEquipo(caso) }],
     });
     return r.content.map((b) => (b.type === "text" ? b.text : "")).join("");
   };
 
+  /** Corre una herramienta, muestra su aviso y su resultado en el chat, y devuelve el texto para el modelo. */
+  const usarHerramienta = async (escribir: (t: string) => void, nombre: string, entrada: unknown) => {
+    const aviso = AVISO_HERRAMIENTA[nombre] ?? "Trabajando…";
+    escribir(aviso ? `\n\n${aviso}\n` : "\n\n");
+    try {
+      const { marca, resultado } = await ejecutar({ name: nombre, input: entrada }, { escribir, consultar });
+      if (marca) escribir(`${marca}\n\n`);
+      return { ok: true, texto: resultado };
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : "No se pudo.";
+      escribir(`[${msg}]\n\n`);
+      return { ok: false, texto: msg };
+    }
+  };
+
   const enc = new TextEncoder();
-  let actual: ReturnType<typeof abrir> | null = null;
+  const corte = new AbortController();
   const salida = new ReadableStream<Uint8Array>({
     async start(ctrl) {
       const escribir = (t: string) => ctrl.enqueue(enc.encode(t));
       try {
+        if (usarGemini) {
+          await conversarGemini({
+            modelo,
+            system,
+            mensajes: conversacion as { role: "user" | "assistant"; content: string }[],
+            herramientas,
+            maxVueltas: MAX_VUELTAS,
+            escribir,
+            signal: corte.signal,
+            ejecutar: async (nombre, entrada) => {
+              const r = await usarHerramienta(escribir, nombre, entrada);
+              if (!r.ok) throw new Error(r.texto);
+              return r.texto;
+            },
+          });
+          return;
+        }
         for (let vuelta = 0; vuelta < MAX_VUELTAS; vuelta++) {
-          const stream = abrir();
-          actual = stream;
+          const stream = client!.beta.messages.stream(
+            {
+              model: modelo,
+              max_tokens: 64000,
+              output_config: { effort: "low" },
+              // En la API de Claude, si el modelo declina por política se reintenta solo con
+              // el modelo de respaldo. Vertex no ofrece este parámetro.
+              ...(usarVertex ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }),
+              system,
+              messages: conversacion,
+              tools: herramientas,
+            },
+            { signal: corte.signal },
+          );
           for await (const ev of stream) {
             if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") escribir(ev.delta.text);
           }
@@ -317,32 +372,33 @@ export async function POST(req: Request) {
           const resultados: Anthropic.Beta.BetaToolResultBlockParam[] = [];
           for (const bloque of final.content) {
             if (bloque.type !== "tool_use") continue;
-            const aviso = AVISO_HERRAMIENTA[bloque.name] ?? "Trabajando…";
-            escribir(aviso ? `\n\n${aviso}\n` : "\n\n");
-            try {
-              const { marca, resultado } = await ejecutar(bloque, { escribir, consultar });
-              if (marca) escribir(`${marca}\n\n`);
-              resultados.push({ type: "tool_result", tool_use_id: bloque.id, content: resultado });
-            } catch (error) {
-              const msg = error instanceof Error ? error.message : "No se pudo.";
-              escribir(`[${msg}]\n\n`);
-              resultados.push({ type: "tool_result", tool_use_id: bloque.id, content: msg, is_error: true });
-            }
+            const r = await usarHerramienta(escribir, bloque.name, bloque.input);
+            resultados.push({ type: "tool_result", tool_use_id: bloque.id, content: r.texto, ...(r.ok ? {} : { is_error: true }) });
           }
           conversacion.push({ role: "user", content: resultados });
         }
       } catch (error) {
+        if (corte.signal.aborted) return;
         let msg = "No pude conectar con mi cerebro.";
-        if (error instanceof Anthropic.AuthenticationError) msg = usarVertex ? "Vertex rechazó la cuenta de servicio. Revísala en ⚙ Ajustes." : "La llave de Claude no es válida. Revísala en ⚙ Ajustes.";
-        else if (error instanceof Anthropic.RateLimitError) msg = usarVertex ? "Vertex no tiene cuota disponible para Claude (límite de uso). Pide más cuota en Google Cloud o prueba en un momento." : "Estoy saturado (límite de uso). Prueba en un momento.";
+        if (error instanceof ErrorGemini) {
+          msg =
+            error.status === 429
+              ? "Gemini está saturado o sin cuota en Vertex. Prueba en un momento."
+              : error.status === 401 || error.status === 403
+                ? "Vertex rechazó la cuenta de servicio. Revísala en ⚙ Ajustes."
+                : `Error de Gemini en Vertex (${error.status}).`;
+        } else if (error instanceof Anthropic.AuthenticationError) msg = usarVertex ? "Vertex rechazó la cuenta de servicio. Revísala en ⚙ Ajustes." : "La llave de Claude no es válida. Revísala en ⚙ Ajustes.";
+        else if (error instanceof Anthropic.RateLimitError) msg = usarVertex ? "Vertex no tiene cuota disponible para Claude (límite de uso). Pide más cuota en Google Cloud, o elige Gemini como cerebro en ⚙ Ajustes." : "Estoy saturado (límite de uso). Prueba en un momento.";
         else if (error instanceof Anthropic.APIError) msg = `Error de ${usarVertex ? "Claude en Vertex" : "la API de Claude"} (${error.status}).`;
         escribir(`\n\n[${msg}]`);
       } finally {
-        ctrl.close();
+        try {
+          ctrl.close();
+        } catch {}
       }
     },
     cancel() {
-      actual?.abort();
+      corte.abort();
     },
   });
 

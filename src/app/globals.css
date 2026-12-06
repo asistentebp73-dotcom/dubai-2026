@@ -297,3 +297,21 @@ html, body { overflow: hidden; background: #0b0814; }
 }
 .chat-2077__derivar:hover:not(:disabled) { background: rgba(0, 229, 209, 0.25); }
 .chat-2077__derivar:disabled { opacity: 0.5; cursor: default; }
+
+/* Ajustes → cerebro y límite diario. */
+.cerebro__opciones { display: grid; gap: 8px; margin-bottom: 10px; }
+.cerebro__opcion { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid rgba(255,255,255,0.15); background: var(--color-bg-dark); cursor: pointer; }
+.cerebro__opcion input { margin-top: 4px; accent-color: var(--agent-color, #00e5d1); }
+.cerebro__opcion b { display: block; font-size: var(--text-xs); color: var(--color-text); font-weight: normal; }
+.cerebro__opcion small { display: block; font-size: var(--text-2xs); color: var(--color-text-muted); }
+.cerebro__opcion--on { border-color: var(--agent-color, #00e5d1); }
+.cerebro__opcion--off { opacity: 0.5; cursor: default; }
+.tope { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 16px; align-items: end; margin-bottom: 6px; }
+.tope__campo { margin-bottom: 0; }
+.tope__campo small { color: var(--color-text-muted); }
+.tope__campo input { max-width: 140px; }
+.tope__uso { display: flex; flex-direction: column; gap: 4px; padding-bottom: 6px; font-size: var(--text-2xs); color: var(--color-text-muted); }
+.tope__barra { height: 8px; background: rgba(255,255,255,0.1); }
+.tope__barra i { display: block; height: 100%; background: var(--agent-color, #00e5d1); }
+.tope__barra i.tope__lleno { background: var(--color-danger); }
+@media (max-width: 600px) { .tope { grid-template-columns: minmax(0, 1fr); } }

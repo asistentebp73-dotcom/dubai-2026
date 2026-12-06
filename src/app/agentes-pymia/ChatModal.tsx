@@ -45,6 +45,9 @@ const NOMBRE_MODELO: Record<string, string> = {
   "claude-sonnet-5-5": "Claude Sonnet 5.5",
   "claude-haiku-5-5": "Claude Haiku 5.5",
   "claude-fable-5-2": "Claude Fable 5.2",
+  "gemini-3.8-flash": "Gemini 3.8 Flash",
+  "gemini-3.5-flash-lite": "Gemini 3.5 Flash-Lite",
+  "gemini-4-hydrogen": "Gemini 4 Hydrogen",
 };
 
 // Marcas que manda el servidor dentro del texto:
@@ -179,7 +182,7 @@ export function ChatModal({
     fetch("/api/config")
       .then((r) => r.json())
       .then((c) => {
-        setModelo(c.anthropic?.modelo ?? "");
+        setModelo(c.modeloActivo ?? c.anthropic?.modelo ?? "");
         setVozLectura((c.vocesAgente?.[agente.id] as string | undefined) ?? "");
         const idVoz = c.agentesVoz?.[agente.id] as string | undefined;
         if (idVoz) setAgenteVoz({ id: idVoz, nombre: idVoz });

@@ -1,16 +1,17 @@
 "use client";
 
 /**
- * Ajustes de la oficina: las llaves de Claude (cerebro), ElevenLabs (voz) y
- * Composio (herramientas), cada una con su prueba. Las llaves se guardan en el
+ * Ajustes de la oficina: el cerebro y el límite diario, y las llaves de Claude,
+ * ElevenLabs (voz) y Composio (herramientas), cada una con su prueba. Las llaves se guardan en el
  * servidor y aquí solo se ven enmascaradas.
  */
 
 import { useEffect, useRef, useState } from "react";
 import { VocesEquipo } from "./VocesEquipo";
+import { CerebroYLimites, type EstadoCerebro } from "./CerebroYLimites";
 
 type Servicio = "anthropic" | "eleven" | "composio";
-interface Estado {
+interface Estado extends Omit<EstadoCerebro, "anthropic"> {
   anthropic: { llave: string | null; modelo: string; modelos: string[] };
   eleven: { llave: string | null; voz: string };
   composio: { llave: string | null };
@@ -147,10 +148,11 @@ export function AjustesModal({ onClose, onCrearVoz }: { onClose: () => void; onC
           <button className="chat-2077__close" onClick={onClose} aria-label="Cerrar">✕</button>
         </div>
         <div className="ajustes__lista">
+          <CerebroYLimites estado={estado} onEstado={(e) => setEstado(e as Estado)} />
           {seccion(
             "anthropic",
-            "🧠 Claude — cerebro",
-            "Con esta llave piensan y responden los agentes en el chat.",
+            "🔑 Claude — llave propia",
+            "Solo si elegís «Claude con llave propia» como cerebro. El modelo de abajo también vale para Claude en Vertex.",
             <>Créala en <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">platform.claude.com</a>.</>,
             <label className="ajustes__campo">
               Modelo

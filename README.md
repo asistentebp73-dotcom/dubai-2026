@@ -66,3 +66,5 @@ src/app/
 ## Licencia
 
 MIT — ver [LICENSE](LICENSE).
+
+Foto de fondo: "Dubai UAE Landscape", Wikimedia Commons, dominio público (CC0): https://commons.wikimedia.org/wiki/File:Dubai_UAE_Landscape.jpg

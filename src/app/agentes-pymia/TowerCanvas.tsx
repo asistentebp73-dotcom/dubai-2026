@@ -317,6 +317,8 @@ export function TowerCanvas() {
       cartel(ctx, 0.445 * W, 0.075 * H, 0.15 * W, 0.063 * H, { lema: true, circulo: true, marco: "rgba(0, 229, 209, 0.7)", brillo: true });
       // Estudio: el póster de la pared.
       cartel(ctx, 0.2664 * W, 0.4648 * H, 0.0308 * W, 0.0889 * H, { lema: true, circulo: true, marco: "#d8c2a8" });
+      // Sala de reuniones: en la viga de la fachada, sobre la sala, donde no la tapan los nombres.
+      cartel(ctx, 0.67 * W, 0.6025 * H, 0.08 * W, 0.0145 * H, { marco: "rgba(0, 229, 209, 0.7)", brillo: true });
 
       const sw = FRAME_W * SPRITE_SCALE * s;
       const sh = FRAME_H * SPRITE_SCALE * s;
@@ -403,7 +405,7 @@ export function TowerCanvas() {
   }, []);
 
   return (
-    <div ref={wrapRef} style={{ position: "fixed", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "#0b0814" }}>
+    <div ref={wrapRef} style={{ position: "fixed", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "linear-gradient(rgba(11, 8, 20, 0.35), rgba(11, 8, 20, 0.6)), url(/pymia/dubai.jpg) center / cover no-repeat, #0b0814" }}>
       <canvas ref={canvasRef} style={{ imageRendering: "pixelated", display: "block" }} />
       <button className="ajustes__boton pixel-ui" onClick={() => setAjustes(true)}>⚙ AJUSTES</button>
       {elegido && (

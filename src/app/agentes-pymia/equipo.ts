@@ -8,16 +8,17 @@
 import { AGENTES_CATALOGO, nombreArea } from "@/lib/catalogo";
 
 export type ZoneKey = "terrace" | "solarium" | "despacho" | "consejo" | "studio" | "servers" | "meeting" | "lobby" | "salon";
+// Fracciones de public/pymia/torre-real.webp (cinco plantas, de arriba abajo).
 export const ZONES: Record<ZoneKey, { floor: number; from: number; to: number }> = {
-  terrace:     { floor: 0, from: 0.262, to: 0.375 },
-  solarium:    { floor: 0, from: 0.645, to: 0.79 },
-  despacho:    { floor: 1, from: 0.31,  to: 0.52 },  // oficina de vidrio izquierda: Dirección
-  consejo:     { floor: 1, from: 0.57,  to: 0.79 },  // oficina de vidrio derecha: Legal y cumplimiento
-  studio:      { floor: 2, from: 0.336, to: 0.695 },
-  servers:     { floor: 3, from: 0.285, to: 0.545 },
-  meeting:     { floor: 3, from: 0.635, to: 0.78 },
-  lobby:       { floor: 4, from: 0.29,  to: 0.8 },
-  salon:       { floor: 4, from: 0.44,  to: 0.79 },  // lounge y café de la planta baja: Finanzas
+  terrace:     { floor: 0, from: 0.06,  to: 0.44 },  // Personas: oficina de RR. HH. (izquierda)
+  solarium:    { floor: 0, from: 0.53,  to: 0.95 },  // Personas: sala de capacitación (derecha)
+  despacho:    { floor: 1, from: 0.05,  to: 0.47 },  // Dirección: despacho del CEO
+  consejo:     { floor: 1, from: 0.52,  to: 0.95 },  // Legal y cumplimiento: sala de directorio
+  studio:      { floor: 2, from: 0.08,  to: 0.92 },  // Comercial: estudio
+  servers:     { floor: 3, from: 0.05,  to: 0.47 },  // Datos y tecnología: sala de servidores
+  meeting:     { floor: 3, from: 0.53,  to: 0.95 },  // Operaciones: sala de reuniones
+  lobby:       { floor: 4, from: 0.3,   to: 0.62 },  // recepción y sillones
+  salon:       { floor: 4, from: 0.45,  to: 0.95 },  // Finanzas: sillones y café
 };
 
 // ─── Plantilla ─────────────────────────────────────────────────────────────────
@@ -33,6 +34,8 @@ export interface Tenant {
   zone: ZoneKey;
   seat?: number;
   front?: boolean;
+  /** Línea de pies propia (fracción del alto de la torre), si no es la de su planta. */
+  pies?: number;
   hue?: number;
   /** Oculto: no aparece en la torre, ni en Ajustes, ni responde en el chat. */
   oculto?: boolean;
@@ -61,23 +64,23 @@ export const PLANTILLA: Tenant[] = [
 ];
 
 // ─── Los agentes del catálogo en la torre ──────────────────────────────────────
-// Cada área en su piso: Personas en la azotea; Dirección y Legal en el piso
+// Cada área en su piso: Personas arriba; Dirección y Legal en el piso
 // ejecutivo; Comercial en el estudio; Datos y tecnología en los servidores;
 // Operaciones en la sala de reuniones; recepción, diagnóstico y Finanzas abajo.
-type Lugar = Pick<Tenant, "palette" | "zone" | "seat" | "front">;
+type Lugar = Pick<Tenant, "palette" | "zone" | "seat" | "front" | "pies">;
 const LUGAR: Record<string, Lugar> = {
-  diana:    { palette: 4, zone: "lobby", seat: 0.33, front: true },  // en el mostrador de recepción
+  diana:    { palette: 4, zone: "lobby", seat: 0.21, front: true, pies: 0.9613 },  // detrás del mostrador de recepción
   minerva:  { palette: 1, zone: "lobby" },
-  orion:    { palette: 0, zone: "despacho", seat: 0.405, front: true },
+  orion:    { palette: 0, zone: "despacho", seat: 0.25, front: true },
   dedalo:   { palette: 3, zone: "despacho" },
   pluto:    { palette: 2, zone: "salon" },
   atlas:    { palette: 5, zone: "salon" },
   clio:     { palette: 1, zone: "salon" },
   midas:    { palette: 3, zone: "salon" },
-  venus:    { palette: 5, zone: "studio", seat: 0.3503 },
-  athena:   { palette: 1, zone: "studio", seat: 0.4266 },
-  helios:   { palette: 2, zone: "studio", seat: 0.5029 },
-  apollo:   { palette: 0, zone: "studio", seat: 0.5792 },
+  venus:    { palette: 5, zone: "studio", seat: 0.242 },
+  athena:   { palette: 1, zone: "studio", seat: 0.348 },
+  helios:   { palette: 2, zone: "studio", seat: 0.464 },
+  apollo:   { palette: 0, zone: "studio", seat: 0.574 },
   kronos:   { palette: 4, zone: "meeting" },
   demeter:  { palette: 2, zone: "meeting" },
   odiseo:   { palette: 3, zone: "meeting" },

@@ -3,8 +3,8 @@
 /**
  * PYMIA.LAT — la torre de cinco plantas con el equipo de agentes.
  *
- * Fondo: public/pymia/torre.webp (1376×956), la misma escena "building" de
- * AgentesIA. Todas las coordenadas son fracciones del cuadro (0-1), así que la
+ * Fondo: el skyline de Dubái cubre la pantalla y la torre realista va al centro,
+ * a todo el alto. Las coordenadas son fracciones de la torre (0-1), así que la
  * escena se ve igual a cualquier tamaño.
  *
  * Lo vivo: cada subagente que lanza la sesión de Claude Code aparece en el
@@ -19,13 +19,22 @@ import { FICHAS } from "./fichas";
 import { ChatModal } from "./ChatModal";
 import { AjustesModal } from "./AjustesModal";
 
-// ─── Geometría del cuadro ──────────────────────────────────────────────────────
-const BG_W = 1376;
-const BG_H = 956;
-const FLOOR_Y = [0.207, 0.3985, 0.6015, 0.796, 0.977]; // línea de pies de cada planta
-const SPRITE_SCALE = 2.6; // píxeles de cuadro por píxel de sprite
+// ─── Geometría de la torre ─────────────────────────────────────────────────────
+// public/pymia/torre-real.webp: cinco plantas realistas apiladas (1508×2195).
+// Las coordenadas de zonas y pisos son fracciones de esa imagen.
+const TORRE_W = 1508;
+const TORRE_H = 2195;
+const FLOOR_Y = [0.1845, 0.3827, 0.5809, 0.779, 0.9772]; // línea de pies de cada planta
+const PISO_ALTO = 435 / TORRE_H; // alto de una planta, en fracción de la torre
+const SPRITE_ALTO = 0.55; // alto del personaje, en fracción del alto de una planta
+const MARGEN_SUP = 0.09; // aire sobre la torre (fracción de la pantalla) para el cartel del techo
+// Skyline de fondo (public/pymia/dubai-skyline.webp): dónde está el Burj Khalifa.
+const BURJ_X = 0.586;
 const FRAME_W = 16;
 const FRAME_H = 32;
+// El mostrador de recepción, en píxeles de la torre: se vuelve a dibujar
+// encima de DIANA para que quede detrás.
+const MOSTRADOR = { x: 222, y: 2030, w: 200, h: 102 };
 
 
 
@@ -41,12 +50,12 @@ const STATE_LABEL: Record<MultiAgentState, string> = {
 };
 
 // ─── Estilo ────────────────────────────────────────────────────────────────────
-const LABEL_BG = "rgba(18, 18, 32, 0.88)";
-const LABEL_BORDER = "rgba(140, 130, 200, 0.85)";
-const LABEL_NAME = "#9fb4ff";
-const LABEL_TEXT = "#f2f2f7";
-const LABEL_FONT = 14; // en píxeles de cuadro
-const FONT_FAMILY = "'FS Pixel Sans', monospace";
+const LABEL_BG = "rgba(7, 24, 40, 0.82)";
+const LABEL_BORDER = "rgba(0, 229, 209, 0.55)";
+const LABEL_NAME = "#e8f4ff";
+const LABEL_TEXT = "#8fb3cf";
+const LABEL_FONT = 0.062; // en fracción del alto de una planta
+const FONT_FAMILY = "'Segoe UI', 'Helvetica Neue', Arial, sans-serif";
 
 // ─── Marca: el logo de Pymia (PYM claro, IA turquesa, sobre azul noche) ────────
 const LOGO = { fondo: "#071828", pym: "#e8f4ff", ia: "#00e5d1", lema: "#8fb3cf" };
@@ -190,13 +199,10 @@ export function TowerCanvas() {
     const wrap = wrapRef.current!;
     const ctx = canvas.getContext("2d")!;
 
-    const bg = new Image();
-    bg.src = "/pymia/torre.webp";
-    // Vista real de Dubái para la franja exterior, a la derecha de la torre.
-    const vista = new Image();
-    vista.src = "/pymia/dubai-burj.jpg";
-    // La fuente solo la usa el canvas: sin pedirla, el navegador no la descarga.
-    void document.fonts?.load(`12px ${FONT_FAMILY}`);
+    const torre = new Image();
+    torre.src = "/pymia/torre-real.webp";
+    const cielo = new Image();
+    cielo.src = "/pymia/dubai-skyline.webp";
     const sheets = Array.from({ length: 6 }, (_, i) => {
       const im = new Image();
       im.src = `/pymia/chars/char_${i}.png`;
@@ -206,13 +212,10 @@ export function TowerCanvas() {
     const actors: Actor[] = TEAM.map((t) => makeActor(t));
     const subs = new Map<string, Actor>();
 
-    let cssW = 0;
-    let cssH = 0;
+    // El canvas ocupa toda la pantalla: el skyline la cubre y la torre va al centro.
     const resize = () => {
-      const vw = wrap.clientWidth;
-      const vh = wrap.clientHeight;
-      cssW = Math.min(vw, (vh * BG_W) / BG_H);
-      cssH = (cssW * BG_H) / BG_W;
+      const cssW = wrap.clientWidth;
+      const cssH = wrap.clientHeight;
       const dpr = window.devicePixelRatio || 1;
       canvas.style.width = `${cssW}px`;
       canvas.style.height = `${cssH}px`;
@@ -249,8 +252,12 @@ export function TowerCanvas() {
       return c.toDataURL();
     };
     retratoRef.current = retrato;
+    // El agente bajo el mouse muestra su etiqueta completa (nombre y cargo).
+    let encima: string | null = null;
     const onMove = (e: MouseEvent) => {
-      canvas.style.cursor = enPunto(e) ? "pointer" : "default";
+      const t = enPunto(e);
+      encima = t?.id ?? null;
+      canvas.style.cursor = t ? "pointer" : "default";
     };
     const onClick = (e: MouseEvent) => {
       const t = enPunto(e);
@@ -259,25 +266,36 @@ export function TowerCanvas() {
     canvas.addEventListener("mousemove", onMove);
     canvas.addEventListener("click", onClick);
 
-    const drawLabel = (cx: number, bottom: number, name: string, status: string, s: number) => {
-      const fs = LABEL_FONT * s;
-      const pad = 5 * s;
-      ctx.font = `${fs}px ${FONT_FAMILY}`;
-      const w = Math.max(ctx.measureText(name).width, ctx.measureText(status).width) + pad * 2;
-      const h = fs * 2 + pad * 2.2;
+    // Etiqueta: solo el nombre; con el mouse encima, también el cargo.
+    const drawLabel = (cx: number, bottom: number, name: string, status: string | null, fs: number) => {
+      const pad = fs * 0.45;
+      ctx.font = `600 ${fs}px ${FONT_FAMILY}`;
+      let w = ctx.measureText(name).width;
+      if (status) {
+        ctx.font = `${fs * 0.92}px ${FONT_FAMILY}`;
+        w = Math.max(w, ctx.measureText(status).width);
+      }
+      w += pad * 2;
+      const h = fs * (status ? 2.15 : 1.1) + pad * 1.6;
       const x = Math.round(cx - w / 2);
       const y = Math.round(bottom - h);
       ctx.fillStyle = LABEL_BG;
-      ctx.fillRect(x, y, w, h);
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, fs * 0.35);
+      ctx.fill();
       ctx.strokeStyle = LABEL_BORDER;
-      ctx.lineWidth = Math.max(1, s);
-      ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+      ctx.lineWidth = Math.max(1, fs * 0.08);
+      ctx.stroke();
       ctx.textBaseline = "top";
       ctx.textAlign = "left";
+      ctx.font = `600 ${fs}px ${FONT_FAMILY}`;
       ctx.fillStyle = LABEL_NAME;
-      ctx.fillText(name, x + pad, y + pad);
-      ctx.fillStyle = LABEL_TEXT;
-      ctx.fillText(status, x + pad, y + pad + fs * 1.15);
+      ctx.fillText(name, x + pad, y + pad * 0.85);
+      if (status) {
+        ctx.font = `${fs * 0.92}px ${FONT_FAMILY}`;
+        ctx.fillStyle = LABEL_TEXT;
+        ctx.fillText(status, x + pad, y + pad * 0.85 + fs * 1.15);
+      }
       return { x, y, w, h };
     };
 
@@ -304,49 +322,59 @@ export function TowerCanvas() {
       all.forEach((a) => step(a, dt));
 
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.imageSmoothingEnabled = false;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       const W = canvas.width;
       const H = canvas.height;
-      if (bg.complete && bg.naturalWidth) ctx.drawImage(bg, 0, 0, W, H);
-      if (vista.complete && vista.naturalWidth) {
-        // La foto cubre la franja de afuera (desde el borde del edificio),
-        // recortada alrededor del Burj Khalifa, que está en el centro de la foto.
-        const fx = Math.round(0.8255 * W);
-        const fw = W - fx;
-        // Se muestra la franja vertical de 30 % a 95 % de la foto, para que el Burj se vea grande.
-        const y0 = vista.naturalHeight * 0.3;
-        const altoFoto = vista.naturalHeight * 0.65;
-        const k = H / altoFoto;
-        const anchoFoto = vista.naturalWidth * k;
-        const desde = Math.min(Math.max(anchoFoto * 0.505 - fw / 2, 0), anchoFoto - fw);
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = "high";
-        ctx.drawImage(vista, desde / k, y0, fw / k, altoFoto, fx, 0, fw, H);
-        ctx.imageSmoothingEnabled = false;
-        // Sombra suave contra la pared, para que la foto quede detrás del edificio.
-        const sombra = ctx.createLinearGradient(fx, 0, fx + fw * 0.12, 0);
-        sombra.addColorStop(0, "rgba(10, 6, 18, 0.55)");
-        sombra.addColorStop(1, "rgba(10, 6, 18, 0)");
-        ctx.fillStyle = sombra;
-        ctx.fillRect(fx, 0, fw * 0.12, H);
+
+      // La torre ocupa todo el alto (menos el aire para el cartel del techo),
+      // centrada; en pantallas angostas se ajusta al ancho.
+      const th = Math.min(H * (1 - MARGEN_SUP), (W * 0.98 * TORRE_H) / TORRE_W);
+      const tw = (th * TORRE_W) / TORRE_H;
+      const tx = (W - tw) / 2;
+      const ty = H - th;
+      const X = (f: number) => tx + f * tw;
+      const Y = (f: number) => ty + f * th;
+      const k = tw / TORRE_W; // píxeles de pantalla por píxel de la torre
+      const piso = PISO_ALTO * th;
+
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.fillStyle = "#0b0814";
+      ctx.fillRect(0, 0, W, H);
+      if (cielo.complete && cielo.naturalWidth) {
+        // El skyline cubre la pantalla, un poco ampliado, con el Burj Khalifa
+        // en el espacio libre a la derecha de la torre.
+        const ch = Math.max(H * 1.12, (W / cielo.naturalWidth) * cielo.naturalHeight);
+        const cw = (ch * cielo.naturalWidth) / cielo.naturalHeight;
+        const libre = tx + tw + (W - tx - tw) / 2;
+        const ox = Math.min(Math.max(BURJ_X * cw - libre, 0), cw - W);
+        ctx.drawImage(cielo, -ox, H - ch, cw, ch);
+      }
+      if (torre.complete && torre.naturalWidth) {
+        ctx.save();
+        ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
+        ctx.shadowBlur = 40 * k;
+        ctx.drawImage(torre, tx, ty, tw, th);
+        ctx.restore();
       }
 
-      const s = W / BG_W; // píxeles de pantalla por píxel de cuadro
-
       // Carteles del edificio, detrás de los agentes.
-      // Azotea: un cartel sobre la pileta, con dos patas hasta el borde.
-      ctx.fillStyle = "#1a1426";
-      ctx.fillRect(0.47 * W, 0.135 * H, 3 * s, 0.03 * H);
-      ctx.fillRect(0.567 * W, 0.135 * H, 3 * s, 0.03 * H);
-      cartel(ctx, 0.445 * W, 0.075 * H, 0.15 * W, 0.063 * H, { lema: true, circulo: true, marco: "rgba(0, 229, 209, 0.7)", brillo: true });
-      // Estudio: el póster de la pared.
-      cartel(ctx, 0.2664 * W, 0.4648 * H, 0.0308 * W, 0.0889 * H, { lema: true, circulo: true, marco: "#d8c2a8" });
-      // Sala de reuniones: en la viga de la fachada, sobre la sala, donde no la tapan los nombres.
-      cartel(ctx, 0.67 * W, 0.6025 * H, 0.08 * W, 0.0145 * H, { marco: "rgba(0, 229, 209, 0.7)", brillo: true });
+      // Techo: el cartel grande, parado sobre la losa con dos patas.
+      const cw0 = tw * 0.34;
+      const chh = H * MARGEN_SUP * 0.62;
+      const cx0 = tx + (tw - cw0) / 2;
+      const cy0 = ty - chh - H * MARGEN_SUP * 0.22;
+      ctx.fillStyle = "#1b2130";
+      ctx.fillRect(cx0 + cw0 * 0.2, cy0 + chh, 4 * k + 2, ty - cy0 - chh);
+      ctx.fillRect(cx0 + cw0 * 0.8, cy0 + chh, 4 * k + 2, ty - cy0 - chh);
+      cartel(ctx, cx0, cy0, cw0, chh, { lema: true, circulo: true, marco: "rgba(0, 229, 209, 0.75)", brillo: true });
+      // Estudio: un cuadro con el logo en la pared izquierda.
+      cartel(ctx, tx + 120 * k, ty + 960 * k, 110 * k, 150 * k, { lema: true, circulo: true, marco: "#d8c2a8" });
+      // Sala de reuniones: en la viga, debajo de la sala.
+      cartel(ctx, tx + 960 * k, ty + 1732 * k, 300 * k, 26 * k, { marco: "rgba(0, 229, 209, 0.7)", brillo: true });
 
-      const sw = FRAME_W * SPRITE_SCALE * s;
-      const sh = FRAME_H * SPRITE_SCALE * s;
+      const sh = SPRITE_ALTO * piso;
+      const sw = (sh * FRAME_W) / FRAME_H;
 
       // Primero los cuerpos, después todas las etiquetas encima.
       const labels: [number, number, Tenant][] = [];
@@ -354,8 +382,8 @@ export function TowerCanvas() {
       const order = [...all].sort((p, q) => ZONES[p.t.zone].floor - ZONES[q.t.zone].floor || p.x - q.x);
       for (const a of order) {
         const sheet = sheetFor(sheets, a.t.palette, a.t.hue ?? 0);
-        const feet = FLOOR_Y[ZONES[a.t.zone].floor] * H;
-        const cx = a.x * W;
+        const feet = Y(a.t.pies ?? FLOOR_Y[ZONES[a.t.zone].floor]);
+        const cx = X(a.x);
         const left = Math.round(cx - sw / 2);
         const top = Math.round(feet - sh);
         if (sheet) {
@@ -388,32 +416,45 @@ export function TowerCanvas() {
             ctx.drawImage(sheet, col * fw, row * fh, fw, fh, left, top, sw, sh);
           }
         }
-        labels.push([cx, top + sh * 0.12, a.t]);
-        if (clicable(a.t)) nuevos.push({ x: left + sw * 0.2, y: top + sh * 0.1, w: sw * 0.6, h: sh * 0.9, t: a.t });
+        labels.push([cx, top + sh * 0.1, a.t]);
+        if (clicable(a.t)) nuevos.push({ x: left + sw * 0.15, y: top + sh * 0.08, w: sw * 0.7, h: sh * 0.92, t: a.t });
       }
-      // Recepción: la placa del mostrador va delante de DIANA, que queda detrás.
-      cartel(ctx, 0.302 * W, 0.94 * H, 0.06 * W, 0.032 * H, { lema: true, marco: "rgba(0, 229, 209, 0.6)" });
+      ctx.imageSmoothingEnabled = true;
+      // Recepción: el mostrador se vuelve a dibujar delante de DIANA, con la placa del logo.
+      if (torre.complete && torre.naturalWidth) {
+        const m = MOSTRADOR;
+        ctx.drawImage(torre, m.x, m.y, m.w, m.h, tx + m.x * k, ty + m.y * k, m.w * k, m.h * k);
+      }
+      cartel(ctx, tx + 250 * k, ty + 2050 * k, 150 * k, 50 * k, { lema: true, marco: "rgba(0, 229, 209, 0.6)" });
 
-      for (const [cx, bottom, t] of labels) {
-        const caja = drawLabel(cx, bottom, t.name, t.status, s);
-        if (clicable(t)) nuevos.push({ ...caja, t });
+      const fs = LABEL_FONT * piso;
+      let arriba: [number, number, Tenant] | null = null;
+      for (const l of labels) {
+        if (l[2].id === encima) { arriba = l; continue; }
+        const caja = drawLabel(l[0], l[1], l[2].name, null, fs);
+        if (clicable(l[2])) nuevos.push({ ...caja, t: l[2] });
+      }
+      if (arriba) {
+        const caja = drawLabel(arriba[0], arriba[1], arriba[2].name, arriba[2].status, fs);
+        if (clicable(arriba[2])) nuevos.push({ ...caja, t: arriba[2] });
       }
       hits = nuevos;
 
-      // Rótulo del edificio, con los colores del logo: PYM + IA + ".LAT".
-      ctx.font = `800 ${15 * s}px ${LOGO_FONT}`;
+      // Rótulo, con los colores del logo: PYM + IA + ".LAT".
+      const rs = Math.max(14, H * 0.024);
+      ctx.font = `800 ${rs}px ${LOGO_FONT}`;
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
-      ctx.letterSpacing = `${1 * s}px`;
+      ctx.letterSpacing = `${rs * 0.08}px`;
       const partes: [string, string][] = [["PYM", LOGO.pym], ["IA", LOGO.ia], [".LAT", LOGO.pym]];
       const total = partes.reduce((n, [t]) => n + ctx.measureText(t).width, 0);
-      let tx = W - 18 * s - total;
+      let rx = W - rs * 1.4 - total;
       for (const [t, color] of partes) {
         ctx.fillStyle = "rgba(7, 24, 40, 0.85)";
-        ctx.fillText(t, tx + s, 14 * s + s);
+        ctx.fillText(t, rx + rs * 0.07, rs + rs * 0.07);
         ctx.fillStyle = color;
-        ctx.fillText(t, tx, 14 * s);
-        tx += ctx.measureText(t).width;
+        ctx.fillText(t, rx, rs);
+        rx += ctx.measureText(t).width;
       }
       ctx.letterSpacing = "0px";
 
@@ -431,7 +472,7 @@ export function TowerCanvas() {
 
   return (
     <div ref={wrapRef} style={{ position: "fixed", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "#0b0814" }}>
-      <canvas ref={canvasRef} style={{ imageRendering: "pixelated", display: "block" }} />
+      <canvas ref={canvasRef} style={{ display: "block" }} />
       <button className="ajustes__boton pixel-ui" onClick={() => setAjustes(true)}>⚙ AJUSTES</button>
       {elegido && (
         <ChatModal key={elegido.agente.id} agente={elegido.agente} avatar={elegido.avatar} abrirVoz={elegido.abrirVoz} onClose={() => setElegido(null)} />

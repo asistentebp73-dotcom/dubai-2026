@@ -136,7 +136,7 @@ export function AjustesModal({ onClose, onCrearVoz }: { onClose: () => void; onC
     <div className="modal-fondo pixel-ui" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="chat-2077" role="dialog" aria-label="Ajustes de la oficina">
         <div className="chat-2077__hud">
-          <span><b>▶ AJUSTES</b> // PYMIA.LAT HQ · CONEXIONES</span>
+          <span><b>▶ AJUSTES</b> // PYMIA.LAT · CONEXIONES</span>
           <span>LAS LLAVES SE GUARDAN EN ESTE SERVIDOR</span>
         </div>
         <div className="chat-2077__header">

@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * PYMIA.LAT HQ — la torre de cinco plantas con el equipo de agentes.
+ * PYMIA.LAT — la torre de cinco plantas con el equipo de agentes.
  *
  * Fondo: public/pymia/torre.webp (1376×956), la misma escena "building" de
  * AgentesIA. Todas las coordenadas son fracciones del cuadro (0-1), así que la
@@ -192,6 +192,9 @@ export function TowerCanvas() {
 
     const bg = new Image();
     bg.src = "/pymia/torre.webp";
+    // Vista real de Dubái para la franja exterior, a la derecha de la torre.
+    const vista = new Image();
+    vista.src = "/pymia/dubai-burj.jpg";
     // La fuente solo la usa el canvas: sin pedirla, el navegador no la descarga.
     void document.fonts?.load(`12px ${FONT_FAMILY}`);
     const sheets = Array.from({ length: 6 }, (_, i) => {
@@ -306,6 +309,28 @@ export function TowerCanvas() {
       const W = canvas.width;
       const H = canvas.height;
       if (bg.complete && bg.naturalWidth) ctx.drawImage(bg, 0, 0, W, H);
+      if (vista.complete && vista.naturalWidth) {
+        // La foto cubre la franja de afuera (desde el borde del edificio),
+        // recortada alrededor del Burj Khalifa, que está en el centro de la foto.
+        const fx = Math.round(0.8255 * W);
+        const fw = W - fx;
+        // Se muestra la franja vertical de 30 % a 95 % de la foto, para que el Burj se vea grande.
+        const y0 = vista.naturalHeight * 0.3;
+        const altoFoto = vista.naturalHeight * 0.65;
+        const k = H / altoFoto;
+        const anchoFoto = vista.naturalWidth * k;
+        const desde = Math.min(Math.max(anchoFoto * 0.505 - fw / 2, 0), anchoFoto - fw);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(vista, desde / k, y0, fw / k, altoFoto, fx, 0, fw, H);
+        ctx.imageSmoothingEnabled = false;
+        // Sombra suave contra la pared, para que la foto quede detrás del edificio.
+        const sombra = ctx.createLinearGradient(fx, 0, fx + fw * 0.12, 0);
+        sombra.addColorStop(0, "rgba(10, 6, 18, 0.55)");
+        sombra.addColorStop(1, "rgba(10, 6, 18, 0)");
+        ctx.fillStyle = sombra;
+        ctx.fillRect(fx, 0, fw * 0.12, H);
+      }
 
       const s = W / BG_W; // píxeles de pantalla por píxel de cuadro
 
@@ -375,12 +400,12 @@ export function TowerCanvas() {
       }
       hits = nuevos;
 
-      // Rótulo del edificio, con los colores del logo: PYM + IA + ".LAT HQ".
+      // Rótulo del edificio, con los colores del logo: PYM + IA + ".LAT".
       ctx.font = `800 ${15 * s}px ${LOGO_FONT}`;
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
       ctx.letterSpacing = `${1 * s}px`;
-      const partes: [string, string][] = [["PYM", LOGO.pym], ["IA", LOGO.ia], [".LAT HQ", LOGO.pym]];
+      const partes: [string, string][] = [["PYM", LOGO.pym], ["IA", LOGO.ia], [".LAT", LOGO.pym]];
       const total = partes.reduce((n, [t]) => n + ctx.measureText(t).width, 0);
       let tx = W - 18 * s - total;
       for (const [t, color] of partes) {
@@ -405,7 +430,7 @@ export function TowerCanvas() {
   }, []);
 
   return (
-    <div ref={wrapRef} style={{ position: "fixed", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "linear-gradient(rgba(11, 8, 20, 0.35), rgba(11, 8, 20, 0.6)), url(/pymia/dubai.jpg) center / cover no-repeat, #0b0814" }}>
+    <div ref={wrapRef} style={{ position: "fixed", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "#0b0814" }}>
       <canvas ref={canvasRef} style={{ imageRendering: "pixelated", display: "block" }} />
       <button className="ajustes__boton pixel-ui" onClick={() => setAjustes(true)}>⚙ AJUSTES</button>
       {elegido && (

@@ -1,8 +1,8 @@
 # Agentes Pymia.Lat
 
-La oficina de agentes de IA de Pymia.Lat: una torre en pixel art (PYMIA.LAT HQ) con el equipo de agentes trabajando en sus pisos. Al hacer clic en un agente se abre su chat, con Claude como cerebro y ElevenLabs como voz.
+La oficina de agentes de IA de Pymia.Lat: una torre en pixel art (PYMIA.LAT) con el equipo de agentes trabajando en sus pisos. Al hacer clic en un agente se abre su chat, con Claude como cerebro y ElevenLabs como voz.
 
-![Torre PYMIA.LAT HQ](public/pymia/torre.webp)
+![Torre PYMIA.LAT](public/pymia/torre.webp)
 
 ## Qué hace
 
@@ -67,4 +67,4 @@ src/app/
 
 MIT — ver [LICENSE](LICENSE).
 
-Foto de fondo: "Dubai UAE Landscape", Wikimedia Commons, dominio público (CC0): https://commons.wikimedia.org/wiki/File:Dubai_UAE_Landscape.jpg
+Vista de Dubái (franja derecha de la torre): foto de AleNikUAE, Wikimedia Commons, CC BY-SA 4.0: https://commons.wikimedia.org/wiki/File:PXL_20230924_134240981~2-EFFECTS.jpg

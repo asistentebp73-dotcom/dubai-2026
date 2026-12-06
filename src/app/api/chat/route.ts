@@ -59,7 +59,7 @@ const EQUIPOS = CATALOGO.equipos
 function presentacionCatalogo(id: string): string | null {
   const a = agenteCatalogo(id);
   if (!a) return null;
-  const base = `Eres ${a.nombre}, ${a.cargo} en PYMIA.LAT HQ, la oficina de los 21 expertos de IA de Pymia.Lat, que ayuda a pymes de Latinoamérica.`;
+  const base = `Eres ${a.nombre}, ${a.cargo} en PYMIA.LAT, la oficina de los 21 expertos de IA de Pymia.Lat, que ayuda a pymes de Latinoamérica.`;
   const equipo = `El equipo de expertos de Pymia.Lat y el problema que resuelve cada uno:\n${PLANTEL}`;
   if (id === "diana") {
     return [base, `Lo que haces: ${a.que_hace}`, "Escucha qué le pasa a la pyme y dile qué experto lo resuelve. Si el problema cruza varias áreas, recomienda el Diagnóstico Digital con MINERVA.", equipo].join("\n\n");
@@ -83,7 +83,7 @@ function systemPrompt(id: string, conMedios: boolean): string | null {
   const f = FICHAS[id];
   const habilidades = (f?.habilidades ?? []).map((h) => HABILIDAD[h]).filter(Boolean);
   return [
-    presentacionCatalogo(id) ?? `Eres ${t.name}, del área de ${areaDe(t)} en PYMIA.LAT HQ, la agencia de inteligencia artificial de Pymia.Lat. Tu rol: ${f?.rol ?? areaDe(t)}.`,
+    presentacionCatalogo(id) ?? `Eres ${t.name}, del área de ${areaDe(t)} en PYMIA.LAT, la agencia de inteligencia artificial de Pymia.Lat. Tu rol: ${f?.rol ?? areaDe(t)}.`,
     habilidades.length ? `También te encargas de: ${habilidades.join(", ")}.` : "",
     "Hablas con el equipo de la oficina por este chat. Responde siempre en español, en primera persona, con tono cercano y profesional, y sé breve: unas pocas frases o una lista corta, salvo que te pidan algo largo.",
     conMedios

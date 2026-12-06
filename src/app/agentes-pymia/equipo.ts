@@ -1,5 +1,5 @@
 /**
- * El equipo de PYMIA.LAT HQ: quién es quién, dónde trabaja y con qué lámina se
+ * El equipo de PYMIA.LAT: quién es quién, dónde trabaja y con qué lámina se
  * dibuja. Lo comparten la torre (cliente) y el chat (servidor).
  *
  * Quién es quién sale del catálogo (src/data/catalogo-pymia.json); aquí solo se

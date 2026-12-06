@@ -18,7 +18,7 @@ export async function POST(req: Request) {
     const creado = await eleven<{ agent_id: string }>("/v1/convai/agents/create", {
       method: "POST",
       body: JSON.stringify({
-        name: `${t.name} · PYMIA.LAT HQ`,
+        name: `${t.name} · PYMIA.LAT`,
         tags: ["pymia-hq"],
         conversation_config: {
           agent: {
@@ -32,7 +32,7 @@ export async function POST(req: Request) {
       }),
     });
     asignarAgenteVoz(t.id, creado.agent_id);
-    return Response.json({ elevenAgentId: creado.agent_id, nombre: `${t.name} · PYMIA.LAT HQ` });
+    return Response.json({ elevenAgentId: creado.agent_id, nombre: `${t.name} · PYMIA.LAT` });
   } catch (e) {
     return respuestaError(e);
   }

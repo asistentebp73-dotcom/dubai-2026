@@ -1,7 +1,7 @@
 # Brief para el equipo que rediseña pymia.lat: los 21 expertos
 
 **Para:** el equipo de agentes que trabaja en `pymia-os-web-v2` (rama `redesign/web-v2`).
-**De:** la oficina virtual de Pymia.Lat (PYMIA.LAT HQ). Catálogo aprobado por Freddy el 5 de diciembre de 2026.
+**De:** la oficina virtual de Pymia.Lat (PYMIA.LAT). Catálogo aprobado por Freddy el 5 de diciembre de 2026.
 **Fecha:** 5 de diciembre de 2026.
 
 ## Objetivo

@@ -1,6 +1,6 @@
 # Agentes Pymia.Lat — notas para Claude Code
 
-App Next.js que muestra la oficina de agentes de Pymia.Lat (torre PYMIA.LAT HQ) en `/agentes-pymia`.
+App Next.js que muestra la oficina de agentes de Pymia.Lat (torre PYMIA.LAT) en `/agentes-pymia`.
 
 - **Torre y personajes:** `src/app/agentes-pymia/TowerCanvas.tsx`. Las coordenadas son fracciones del fondo `public/pymia/torre.webp` (1376×956). Los pisos están en `FLOOR_Y` y las zonas en `ZONES` (`equipo.ts`).
 - **Catálogo (fuente única):** `src/data/catalogo-pymia.json` define a los 21 expertos de Pymia.Lat (más DIANA y MINERVA, la puerta de entrada, fuera del conteo), sus problemas y los equipos para problemas complejos. La web pymia.lat usa una copia idéntica: nombres, áreas y la cifra 21 se cambian solo ahí. `src/lib/catalogo.ts` lo lee; `equipo.ts` solo decide en qué piso trabaja cada uno (`LUGAR`), y `fichas.ts` y el chat toman de ahí el rol y el problema.

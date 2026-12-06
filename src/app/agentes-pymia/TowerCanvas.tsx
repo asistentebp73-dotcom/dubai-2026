@@ -584,6 +584,15 @@ export function TowerCanvas() {
     <div ref={wrapRef} style={{ position: "fixed", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "#0b0814" }}>
       <canvas ref={canvasRef} style={{ display: "block" }} />
       <button className="ajustes__boton pixel-ui" onClick={() => setAjustes(true)}>⚙ AJUSTES</button>
+      <button
+        className="ajustes__boton salir__boton pixel-ui"
+        onClick={async () => {
+          await fetch("/api/login", { method: "DELETE" }).catch(() => {});
+          window.location.assign("/login");
+        }}
+      >
+        SALIR
+      </button>
       {elegido && (
         <ChatModal key={elegido.agente.id} agente={elegido.agente} avatar={elegido.avatar} abrirVoz={elegido.abrirVoz} onClose={cerrarChat} />
       )}

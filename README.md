@@ -15,11 +15,12 @@ La oficina de agentes de IA de Pymia.Lat: una torre realista en Dubái (PYMIA.LA
 
 ```bash
 npm install
+npm run clave   # crea la contraseña de la oficina (mínimo 10 caracteres)
 echo "CLAUDE_JSONL_DIR=$HOME/.claude/projects/<carpeta-del-proyecto>" > .env.local
 npm run dev
 ```
 
-Abre `http://localhost:3000/agentes-pymia`, entra a **⚙ Ajustes** y guarda la llave de Claude.
+Abre `http://localhost:3000`, entra con tu contraseña, abre **⚙ Ajustes** y guarda la llave de Claude.
 
 `CLAUDE_JSONL_DIR` es la carpeta donde Claude Code guarda las sesiones del proyecto que quieres ver en vivo: la ruta del proyecto con `/` cambiado por `-` (por ejemplo `/Users/ana/web` → `-Users-ana-web`).
 
@@ -39,7 +40,13 @@ Ajusta `CLAUDE_JSONL_DIR` en `docker-compose.yml` y ejecuta `docker compose up -
 
 ## Seguridad
 
-Las rutas `/api/config`, `/api/chat` y `/api/tts` no tienen login. Protégelas (por ejemplo con autenticación en el proxy) antes de publicar la web: cualquiera podría cambiar las llaves o gastar los créditos.
+Toda la oficina pide contraseña: las páginas, la API (llaves, chat, voz) y las imágenes generadas. Sin sesión, las páginas llevan a `/login` y la API responde 401.
+
+- La contraseña se crea o se cambia solo desde la consola del servidor: `npm run clave`. Cambiarla cierra todas las sesiones abiertas.
+- Se guarda como hash scrypt en `.data/acceso.json`, fuera de git.
+- La sesión dura 30 días, en una cookie firmada que el navegador no puede leer.
+- Cinco intentos fallidos desde la misma IP la bloquean 15 minutos.
+- Publícala siempre con HTTPS: en producción la cookie solo viaja cifrada.
 
 ## Estructura
 

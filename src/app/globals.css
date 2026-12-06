@@ -252,3 +252,39 @@ html, body { overflow: hidden; background: #0b0814; }
 .voces__marca--mal { color: var(--color-danger); cursor: help; }
 .voz-panel__lectura small { font-size: 14px; color: var(--color-text-muted); white-space: nowrap; }
 .voz-panel__subtitulo { font-size: var(--text-2xs); color: var(--agent-color); letter-spacing: 0.06em; padding-top: 6px; border-top: 1px dashed var(--agent-border); }
+
+/* ─── Login ─────────────────────────────────────────────────────────────────── */
+.login {
+  position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px;
+  background: linear-gradient(rgba(7, 24, 40, 0.55), rgba(7, 24, 40, 0.75)), url("/pymia/dubai-skyline.webp") 58% center / cover no-repeat, #0b0814;
+  font-family: 'Lato', 'Segoe UI', Arial, sans-serif; color: #e8f4ff;
+}
+.login__tarjeta {
+  width: min(380px, 100%); padding: 32px 28px 28px; background: rgba(7, 24, 40, 0.88);
+  border: 1px solid rgba(0, 229, 209, 0.45); border-radius: 10px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(6px);
+}
+.login__logo { margin: 0; font-size: 34px; font-weight: 800; letter-spacing: 0.08em; text-align: center; color: #e8f4ff; }
+.login__logo span { color: #00e5d1; }
+.login__lema { margin: 4px 0 26px; text-align: center; color: #8fb3cf; font-size: 15px; }
+.login__form { display: flex; flex-direction: column; gap: 8px; }
+.login__form label { font-size: 14px; color: #8fb3cf; }
+.login__campo { display: flex; border: 1px solid rgba(143, 179, 207, 0.4); border-radius: 6px; background: #030b14; }
+.login__campo:focus-within { border-color: #00e5d1; box-shadow: 0 0 0 3px rgba(0, 229, 209, 0.18); }
+.login__campo input { flex: 1; min-width: 0; padding: 12px 14px; background: transparent; border: 0; outline: none; color: #e8f4ff; font-size: 17px; }
+.login__ver { padding: 0 14px; background: transparent; border: 0; color: #8fb3cf; font-size: 13px; cursor: pointer; }
+.login__ver:hover, .login__ver:focus-visible { color: #00e5d1; }
+.login__error { margin: 2px 0 0; color: #ff8fa8; font-size: 14px; }
+.login__entrar {
+  margin-top: 12px; padding: 12px; border: 0; border-radius: 6px; background: #00e5d1; color: #071828;
+  font-size: 16px; font-weight: 700; cursor: pointer;
+}
+.login__entrar:hover:not(:disabled) { background: #3ff0e0; }
+.login__entrar:focus-visible { outline: 2px solid #e8f4ff; outline-offset: 2px; }
+.login__entrar:disabled { opacity: 0.5; cursor: default; }
+.login__aviso { color: #c9dcea; font-size: 15px; line-height: 1.5; }
+.login__aviso p { margin: 0 0 10px; }
+.login__aviso code { display: block; margin: 0 0 12px; padding: 10px 12px; background: #030b14; border: 1px solid rgba(0, 229, 209, 0.35); border-radius: 6px; color: #00e5d1; font-size: 15px; }
+
+/* Botón para salir, al lado de Ajustes. */
+.salir__boton { left: auto; right: 12px; top: auto; bottom: 12px; }

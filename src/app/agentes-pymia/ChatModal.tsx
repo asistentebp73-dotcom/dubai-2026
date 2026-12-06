@@ -7,7 +7,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { areaDe, type Tenant } from "./equipo";
+import { areaDe, TEAM, type Tenant } from "./equipo";
 import { FICHAS } from "./fichas";
 import { PanelVoz, useLlamada } from "./VozEnVivo";
 
@@ -47,20 +47,41 @@ const NOMBRE_MODELO: Record<string, string> = {
   "claude-fable-5-2": "Claude Fable 5.2",
 };
 
-// Imágenes y videos que crean los agentes: el servidor los manda como [[imagen:url]] / [[video:url]].
-const MARCA_MEDIO = /\[\[(imagen|video):(\/api\/media\/[\w.-]+)\]\]/g;
+// Marcas que manda el servidor dentro del texto:
+// - imágenes y videos que crean los agentes: [[imagen:url]] / [[video:url]];
+// - un caso derivado a otro agente: [[derivar:id|caso]] (caso con encodeURIComponent).
+const MARCA = /\[\[(?:(imagen|video):(\/api\/media\/[\w.-]+)|derivar:([a-z]+)\|([^\]]*))\]\]/g;
 
 function sinMedios(texto: string) {
-  return texto.replace(MARCA_MEDIO, "").trim();
+  return texto.replace(MARCA, "").trim();
 }
 
-function Contenido({ texto }: { texto: string }) {
+function decodificar(s: string) {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
+function Contenido({ texto, onDerivar }: { texto: string; onDerivar?: (id: string, caso: string) => void }) {
   const partes: ReactNode[] = [];
   let desde = 0;
-  for (const m of texto.matchAll(MARCA_MEDIO)) {
+  for (const m of texto.matchAll(MARCA)) {
     const i = m.index ?? 0;
     if (i > desde) partes.push(texto.slice(desde, i));
-    const [, tipo, url] = m;
+    const [, tipo, url, destino, caso] = m;
+    desde = i + m[0].length;
+    if (destino) {
+      const t = TEAM.find((x) => x.id === destino);
+      if (t)
+        partes.push(
+          <button key={i} className="chat-2077__derivar" disabled={!onDerivar} onClick={() => onDerivar?.(destino, decodificar(caso))}>
+            🛗 Llamar a {t.name} a tu oficina
+          </button>,
+        );
+      continue;
+    }
     partes.push(
       tipo === "imagen" ? (
         <a key={i} href={url} target="_blank" rel="noreferrer" className="chat-2077__medio">
@@ -70,7 +91,6 @@ function Contenido({ texto }: { texto: string }) {
         <video key={i} src={url} controls playsInline className="chat-2077__medio" />
       ),
     );
-    desde = i + m[0].length;
   }
   if (desde < texto.length) partes.push(texto.slice(desde));
   return <>{partes}</>;
@@ -100,12 +120,17 @@ export function ChatModal({
   agente,
   avatar,
   abrirVoz,
+  borrador,
   onClose,
+  onDerivar,
 }: {
   agente: Tenant;
   avatar: string | null;
   abrirVoz?: boolean;
+  /** Texto con el que arranca la caja de mensaje (el caso que derivó otro agente). */
+  borrador?: string;
   onClose: () => void;
+  onDerivar?: (id: string, caso: string) => void;
 }) {
   const ficha = FICHAS[agente.id];
   const rol = ficha?.rol ?? areaDe(agente);
@@ -119,7 +144,7 @@ export function ChatModal({
   );
 
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
-  const [texto, setTexto] = useState("");
+  const [texto, setTexto] = useState(borrador ?? "");
   const [pensando, setPensando] = useState(false);
   const [modelo, setModelo] = useState<string>("");
   const [vozOn, setVozOn] = useState(false);
@@ -400,7 +425,7 @@ export function ChatModal({
                   <b>{yo ? "TÚ" : agente.name.toUpperCase()}</b> · {hora(m.at)}{m.voz ? " · 📞 VOZ" : ""}
                 </div>
                 <div className="chat-2077__packet">
-                  <Contenido texto={m.content} />
+                  <Contenido texto={m.content} onDerivar={pensando ? undefined : onDerivar} />
                   {escribiendo && <span className="chat-2077__cursor" />}
                 </div>
               </div>

@@ -62,16 +62,16 @@ function presentacionCatalogo(id: string): string | null {
   const base = `Eres ${a.nombre}, ${a.cargo} en PYMIA.LAT, la oficina de los 21 expertos de IA de Pymia.Lat, que ayuda a pymes de Latinoamérica.`;
   const equipo = `El equipo de expertos de Pymia.Lat y el problema que resuelve cada uno:\n${PLANTEL}`;
   if (id === "diana") {
-    return [base, `Lo que haces: ${a.que_hace}`, "Escucha qué le pasa a la pyme y dile qué experto lo resuelve. Si el problema cruza varias áreas, recomienda el Diagnóstico Digital con MINERVA.", equipo].join("\n\n");
+    return [base, `Lo que haces: ${a.que_hace}`, "Escucha qué le pasa a la pyme y dile qué experto lo resuelve. Si el problema cruza varias áreas, recomienda el Diagnóstico Digital con MINERVA. Cuando sepas a quién va, usa derivar_a_experto.", equipo].join("\n\n");
   }
   if (id === "minerva") {
-    return [base, `Lo que haces: ${a.que_hace}`, "Haz preguntas cortas, de a una, para entender el problema. Cierra diciendo si lo resuelve un experto (cuál) o un equipo coordinado por ORION (quiénes y por qué).", equipo, `Equipos ya armados para problemas complejos:\n${EQUIPOS}`].join("\n\n");
+    return [base, `Lo que haces: ${a.que_hace}`, "Haz preguntas cortas, de a una, para entender el problema. Cierra diciendo si lo resuelve un experto (cuál) o un equipo coordinado por ORION (quiénes y por qué), y usa derivar_a_experto: al experto, o a ORION si hace falta un equipo.", equipo, `Equipos ya armados para problemas complejos:\n${EQUIPOS}`].join("\n\n");
   }
   const partes = [base, `El problema de las pymes que resuelves: "${a.problema}" Lo que haces: ${a.que_hace}`];
   if (id === "orion") {
-    partes.push("Coordinas los equipos: cuando un problema es complejo, eliges a los expertos que aportan miradas distintas, das la mirada de cada uno y entregas una sola recomendación.", `Equipos ya armados:\n${EQUIPOS}`);
+    partes.push("Coordinas los equipos: cuando un problema es complejo, usa convocar_equipo con los expertos que aportan miradas distintas (de 2 a 5). Ellos te dan su mirada; tú entregas una sola recomendación, con los pasos en orden y quién se encarga de cada uno. No repitas lo que dijo cada experto: el dueño ya lo vio.", `Equipos ya armados:\n${EQUIPOS}`);
   } else {
-    partes.push("Si te plantean algo de otra área, di qué experto del equipo lo resuelve. Si el problema es complejo y cruza varias áreas, recomienda que ORION arme un equipo.");
+    partes.push("Si te plantean algo de otra área, di qué experto del equipo lo resuelve y usa derivar_a_experto. Si el problema es complejo y cruza varias áreas, derívalo a ORION para que arme un equipo.");
   }
   partes.push(equipo);
   return partes.join("\n\n");
@@ -92,6 +92,44 @@ function systemPrompt(id: string, conMedios: boolean): string | null {
     `Fuera de ${conMedios ? "crear imágenes y videos" : "este chat"}, todavía no puedes ejecutar acciones en sistemas externos (enviar, publicar, llamar o consultar cuentas). Si te piden una, prepara todo lo que puedas (el texto, el plan, el borrador) y di con claridad qué paso falta para ejecutarla. No inventes resultados ni digas que hiciste algo que no hiciste.`,
   ].filter(Boolean).join("\n\n");
 }
+
+// A quién se puede derivar: los 21 expertos y MINERVA (el diagnóstico).
+const DESTINOS = ["minerva", ...CATALOGO.expertos.map((e) => e.id)];
+const EXPERTOS = CATALOGO.expertos.map((e) => e.id).filter((x) => x !== "orion");
+const MIN_EQUIPO = 2;
+const MAX_EQUIPO = 5;
+
+/** derivar_a_experto para un agente: puede derivar a cualquiera menos a sí mismo. */
+const derivarPara = (id: string): Anthropic.Beta.BetaTool => ({
+  name: "derivar_a_experto",
+  description:
+    "Pasa el caso a otro agente de la oficina. El dueño ve un botón para llamarlo a su oficina, y su chat se abre con el resumen del caso listo para mandar. Úsalo cuando el problema es de otra área, o al cerrar un diagnóstico.",
+  input_schema: {
+    type: "object",
+    properties: {
+      experto: { type: "string", enum: DESTINOS.filter((x) => x !== id), description: "Id del agente al que se deriva." },
+      caso: { type: "string", description: "Resumen del caso para ese agente, escrito como si lo dijera el dueño, en primera persona: qué le pasa a su pyme, lo que ya se sabe y qué necesita. Dos a cinco frases." },
+    },
+    required: ["experto", "caso"],
+    additionalProperties: false,
+  },
+  strict: true,
+});
+
+const CONVOCAR: Anthropic.Beta.BetaTool = {
+  name: "convocar_equipo",
+  description: `Reúne a un equipo de expertos en la sala de reuniones: cada uno da su mirada sobre el caso desde su área, en paralelo, y te la devuelve. Elige de ${MIN_EQUIPO} a ${MAX_EQUIPO} expertos con miradas distintas.`,
+  input_schema: {
+    type: "object",
+    properties: {
+      expertos: { type: "array", items: { type: "string", enum: EXPERTOS }, description: `Ids de los expertos (de ${MIN_EQUIPO} a ${MAX_EQUIPO}).` },
+      caso: { type: "string", description: "El caso, con todo lo que se sabe, para que cada experto lo entienda sin ver esta conversación." },
+    },
+    required: ["expertos", "caso"],
+    additionalProperties: false,
+  },
+  strict: true,
+};
 
 const HERRAMIENTAS: Anthropic.Beta.BetaTool[] = [
   {
@@ -125,8 +163,47 @@ const HERRAMIENTAS: Anthropic.Beta.BetaTool[] = [
   },
 ];
 
+interface Contexto {
+  escribir: (t: string) => void;
+  /** Pregunta a un experto con su propio rol y devuelve su respuesta. */
+  consultar: (id: string, caso: string) => Promise<string>;
+}
+
 /** Ejecuta una herramienta y devuelve [marca para el chat, texto para Claude]. */
-async function ejecutar(bloque: Anthropic.Beta.BetaToolUseBlock): Promise<{ marca: string; resultado: string }> {
+async function ejecutar(bloque: Anthropic.Beta.BetaToolUseBlock, ctx: Contexto): Promise<{ marca: string; resultado: string }> {
+  if (bloque.name === "derivar_a_experto") {
+    const e = bloque.input as { experto?: string; caso?: string };
+    const destino = agenteCatalogo(e.experto ?? "");
+    if (!destino || !DESTINOS.includes(destino.id)) throw new Error("Ese agente no está en la oficina.");
+    const caso = (e.caso ?? "").trim().slice(0, 1500);
+    return {
+      marca: `[[derivar:${destino.id}|${encodeURIComponent(caso)}]]`,
+      resultado: `Listo: el dueño ve un botón para llamar a ${destino.nombre} con el caso. No repitas el resumen; despídete en una frase.`,
+    };
+  }
+  if (bloque.name === "convocar_equipo") {
+    const e = bloque.input as { expertos?: string[]; caso?: string };
+    const ids = [...new Set(e.expertos ?? [])].filter((x) => EXPERTOS.includes(x)).slice(0, MAX_EQUIPO);
+    const caso = (e.caso ?? "").trim();
+    if (ids.length < MIN_EQUIPO) throw new Error(`Hacen falta al menos ${MIN_EQUIPO} expertos.`);
+    if (!caso) throw new Error("Falta el caso.");
+    const nombre = (x: string) => agenteCatalogo(x)?.nombre ?? x;
+    ctx.escribir(`Reunidos en la sala de reuniones: ${ids.map(nombre).join(", ")}.\n\n`);
+    // Todos piensan a la vez; cada mirada se muestra apenas llega.
+    const miradas = await Promise.all(
+      ids.map(async (x) => {
+        try {
+          const texto = (await ctx.consultar(x, caso)).trim();
+          ctx.escribir(`▸ ${nombre(x)}: ${texto}\n\n`);
+          return `${nombre(x)}: ${texto}`;
+        } catch {
+          ctx.escribir(`▸ ${nombre(x)}: [no pudo responder]\n\n`);
+          return `${nombre(x)}: no pudo responder.`;
+        }
+      }),
+    );
+    return { marca: "", resultado: `Las miradas del equipo:\n\n${miradas.join("\n\n")}\n\nAhora entrega tu recomendación única.` };
+  }
   const e = bloque.input as { prompt?: string; aspecto?: string; segundos?: number };
   const prompt = (e.prompt ?? "").trim();
   if (!prompt) throw new Error("Falta el prompt.");
@@ -147,7 +224,17 @@ async function ejecutar(bloque: Anthropic.Beta.BetaToolUseBlock): Promise<{ marc
 const AVISO_HERRAMIENTA: Record<string, string> = {
   generar_imagen: "🎨 Creando la imagen…",
   generar_video: "🎬 Creando el video (tarda unos minutos)…",
+  derivar_a_experto: "",
+  convocar_equipo: "🏢 Convocando al equipo…",
 };
+
+/** Las herramientas de cada agente: derivar todos (menos a sí mismo); ORION, además, convoca equipos. */
+function herramientasDe(id: string, conMedios: boolean): Anthropic.Beta.BetaTool[] {
+  const lista = conMedios ? [...HERRAMIENTAS] : [];
+  lista.push(derivarPara(id));
+  if (id === "orion") lista.push(CONVOCAR);
+  return lista;
+}
 
 export async function POST(req: Request) {
   const body = (await req.json()) as { agentId?: string; messages?: { role: string; content: string }[] };
@@ -186,8 +273,27 @@ export async function POST(req: Request) {
       ...(usarVertex ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }),
       system,
       messages: conversacion,
-      ...(conMedios ? { tools: HERRAMIENTAS } : {}),
+      tools: herramientasDe(body.agentId ?? "", conMedios),
     });
+
+  // Un experto convocado por ORION: su rol, una sola respuesta breve, sin herramientas.
+  const consultar = async (id: string, caso: string) => {
+    const rol = presentacionCatalogo(id);
+    if (!rol) throw new Error("Experto desconocido.");
+    const r = await client.beta.messages.create({
+      model: modelo,
+      max_tokens: 4000,
+      output_config: { effort: "low" },
+      system: `${rol}\n\nResponde siempre en español, en primera persona.`,
+      messages: [
+        {
+          role: "user",
+          content: `ORION reunió al equipo por este caso de una pyme:\n\n${caso}\n\nDa tu mirada desde tu área en no más de 90 palabras: qué ves, el riesgo principal y lo primero que harías. Sin saludo ni introducción.`,
+        },
+      ],
+    });
+    return r.content.map((b) => (b.type === "text" ? b.text : "")).join("");
+  };
 
   const enc = new TextEncoder();
   let actual: ReturnType<typeof abrir> | null = null;
@@ -211,10 +317,11 @@ export async function POST(req: Request) {
           const resultados: Anthropic.Beta.BetaToolResultBlockParam[] = [];
           for (const bloque of final.content) {
             if (bloque.type !== "tool_use") continue;
-            escribir(`\n\n${AVISO_HERRAMIENTA[bloque.name] ?? "Trabajando…"}\n`);
+            const aviso = AVISO_HERRAMIENTA[bloque.name] ?? "Trabajando…";
+            escribir(aviso ? `\n\n${aviso}\n` : "\n\n");
             try {
-              const { marca, resultado } = await ejecutar(bloque);
-              escribir(`${marca}\n\n`);
+              const { marca, resultado } = await ejecutar(bloque, { escribir, consultar });
+              if (marca) escribir(`${marca}\n\n`);
               resultados.push({ type: "tool_result", tool_use_id: bloque.id, content: resultado });
             } catch (error) {
               const msg = error instanceof Error ? error.message : "No se pudo.";

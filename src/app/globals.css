@@ -288,3 +288,12 @@ html, body { overflow: hidden; background: #0b0814; }
 
 /* Botón para salir, al lado de Ajustes. */
 .salir__boton { left: auto; right: 12px; top: auto; bottom: 12px; }
+
+/* Botón para llamar al agente al que se derivó el caso. */
+.chat-2077__derivar {
+  display: block; margin: 10px 0 4px; padding: 8px 14px; cursor: pointer;
+  background: rgba(0, 229, 209, 0.12); color: #00e5d1; border: 1px solid rgba(0, 229, 209, 0.6);
+  font-size: var(--text-xs);
+}
+.chat-2077__derivar:hover:not(:disabled) { background: rgba(0, 229, 209, 0.25); }
+.chat-2077__derivar:disabled { opacity: 0.5; cursor: default; }

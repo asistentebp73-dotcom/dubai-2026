@@ -35,10 +35,13 @@ const PISO_ALTO = PISO_PX / TORRE_H;
 const SPRITE_ALTO = 0.56; // alto de una persona, en fracción del alto de una planta
 const MARGEN_SUP = 0.09; // aire sobre la torre (fracción de la pantalla) para el cartel del techo
 const BURJ_X = 0.586; // dónde está el Burj Khalifa en public/pymia/dubai-skyline.webp
-// Ascensor izquierdo: centro de la puerta y el recorte con las puertas abiertas.
-const ASC_X = 131 / TORRE_W;
-const ASC_ABIERTO = { x: 24, w: 198 }; // parte de public/pymia/ascensor-abierto.webp que se usa (puerta izquierda)
-const ASC_VISOR = { x: 105, y: 63, w: 50, h: 10 }; // visor sobre la puerta, relativo al techo de la planta
+// Los dos ascensores: centro de cada puerta y qué parte de
+// public/pymia/ascensor-abierto.webp (puertas abiertas) se dibuja encima.
+const ASCENSORES = [
+  { x: 131 / TORRE_W, abierto: { x: 24, w: 198 } },
+  { x: 351 / TORRE_W, abierto: { x: 222, w: 218 } },
+];
+const ASC_VISOR = { x: 105, y: 63, w: 50, h: 10 }; // visor sobre la puerta izquierda, relativo al techo de la planta
 // Tu oficina: dónde se para el agente que llamaste, frente a tu escritorio.
 const OFICINA = { piso: 0, x: 0.432 };
 // El mostrador de recepción, en píxeles de la torre: se vuelve a dibujar
@@ -136,6 +139,8 @@ interface Viaje {
   reloj: number;
   /** De ida a tu oficina; si no, de vuelta a su piso. */
   ida: boolean;
+  /** Qué ascensor usa (0 izquierdo, 1 derecho). */
+  carro: number;
   alLlegar?: () => void;
 }
 interface Actor {
@@ -196,8 +201,9 @@ export function TowerCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const liveRef = useRef(agents);
   liveRef.current = agents;
-  const [elegido, setElegido] = useState<{ agente: Tenant; avatar: string | null; abrirVoz?: boolean } | null>(null);
+  const [elegido, setElegido] = useState<{ agente: Tenant; avatar: string | null; abrirVoz?: boolean; borrador?: string } | null>(null);
   const retratoRef = useRef<(t: Tenant) => string | null>(() => null);
+  const llamarRef = useRef<(id: string, alLlegar: () => void) => void>(() => {});
   const volverRef = useRef<(id: string) => void>(() => {});
   const [ajustes, setAjustes] = useState(false);
 
@@ -230,11 +236,24 @@ export function TowerCanvas() {
     const actors: Actor[] = TEAM.map((t) => makeActor(t));
     const subs = new Map<string, Actor>();
 
-    // Ascensor: en qué planta está la cabina y hasta cuándo está abierta cada puerta.
-    let cabina = 5;
-    const puertaHasta = new Map<number, number>();
+    // Ascensores: en qué planta está cada cabina, quién la usa y hasta cuándo
+    // está abierta cada puerta ("planta:ascensor").
+    const cabinas = [5, 5];
+    const ocupado: (Actor | null)[] = [null, null];
+    const puertaHasta = new Map<string, number>();
     let ahora = 0;
-    const abrirPuerta = (piso: number, seg: number) => puertaHasta.set(piso, Math.max(puertaHasta.get(piso) ?? 0, ahora + seg));
+    const abrirPuerta = (piso: number, carro: number, seg: number) => {
+      const k = `${piso}:${carro}`;
+      puertaHasta.set(k, Math.max(puertaHasta.get(k) ?? 0, ahora + seg));
+    };
+    // El menos pedido por los viajes en curso (empate: el izquierdo).
+    const elegirCarro = (a: Actor) => {
+      const pedidos = [0, 0];
+      for (const b of actors) {
+        if (b !== a && b.viaje && b.viaje.fase !== "aDestino" && b.viaje.fase !== "llego") pedidos[b.viaje.carro]++;
+      }
+      return pedidos[1] < pedidos[0] ? 1 : 0;
+    };
 
     // El canvas ocupa toda la pantalla: el skyline la cubre y la torre va al centro.
     const resize = () => {
@@ -283,44 +302,61 @@ export function TowerCanvas() {
     const llamar = (a: Actor, alLlegar: () => void) => {
       if (a.viaje && a.viaje.fase === "llego" && a.viaje.ida) return alLlegar();
       if (a.viaje) return;
-      a.viaje = { fase: "aAscensor", destinoPiso: OFICINA.piso, destinoX: OFICINA.x, reloj: 0, ida: true, alLlegar };
+      a.viaje = { fase: "aAscensor", destinoPiso: OFICINA.piso, destinoX: OFICINA.x, reloj: 0, ida: true, alLlegar, carro: elegirCarro(a) };
+    };
+    llamarRef.current = (id: string, alLlegar: () => void) => {
+      const a = actors.find((x) => x.t.id === id);
+      if (a) llamar(a, alLlegar);
+      else alLlegar();
     };
     volverRef.current = (id: string) => {
       const a = actors.find((x) => x.t.id === id);
       if (!a || !a.viaje || !a.viaje.ida) return;
       const z = ZONES[a.t.zone];
-      a.viaje = { fase: "aAscensor", destinoPiso: z.floor, destinoX: a.t.seat ?? rand(z.from, z.to), reloj: 0, ida: false };
+      a.viaje = { fase: "aAscensor", destinoPiso: z.floor, destinoX: a.t.seat ?? rand(z.from, z.to), reloj: 0, ida: false, carro: elegirCarro(a) };
     };
     const avanzarViaje = (a: Actor, dt: number) => {
       const v = a.viaje!;
       v.reloj += dt;
       const paso = WALK_SPEED * PRISA * dt;
+      const asc = ASCENSORES[v.carro];
       if (v.fase === "aAscensor") {
-        if (caminar(a, ASC_X, paso)) {
-          abrirPuerta(a.piso, 1.4);
+        if (caminar(a, asc.x, paso)) {
           v.fase = "entrando";
           v.reloj = 0;
         }
       } else if (v.fase === "entrando") {
-        // Espera a la cabina, entra y se cierran las puertas.
-        cabina = a.piso;
+        // Espera a que la cabina esté libre, llega a su planta, se abren las puertas y entra.
+        if (ocupado[v.carro] && ocupado[v.carro] !== a) {
+          v.reloj = 0;
+          return;
+        }
+        ocupado[v.carro] = a;
+        const d = a.piso - cabinas[v.carro];
+        if (Math.abs(d) > 0.001) {
+          cabinas[v.carro] += Math.sign(d) * Math.min(Math.abs(d), SUBIDA * dt);
+          v.reloj = 0;
+          return;
+        }
+        if (v.reloj < dt * 1.5) abrirPuerta(a.piso, v.carro, 1.4);
         if (v.reloj > 0.9) {
           v.fase = "viajando";
           v.reloj = 0;
         }
       } else if (v.fase === "viajando") {
-        const d = v.destinoPiso - cabina;
+        const d = v.destinoPiso - cabinas[v.carro];
         const m = SUBIDA * dt;
         if (Math.abs(d) <= m) {
-          cabina = v.destinoPiso;
+          cabinas[v.carro] = v.destinoPiso;
           a.piso = v.destinoPiso;
-          a.x = ASC_X;
-          abrirPuerta(a.piso, 1.4);
+          a.x = asc.x;
+          abrirPuerta(a.piso, v.carro, 1.4);
           v.fase = "aDestino";
           v.reloj = 0;
-        } else cabina += Math.sign(d) * m;
+        } else cabinas[v.carro] += Math.sign(d) * m;
       } else if (v.fase === "aDestino") {
         if (v.reloj < 0.5) return; // sale cuando se abren las puertas
+        if (ocupado[v.carro] === a) ocupado[v.carro] = null;
         if (caminar(a, v.destinoX, paso)) {
           if (v.ida) {
             v.fase = "llego";
@@ -336,7 +372,7 @@ export function TowerCanvas() {
         }
       }
     };
-    const enCabina = (a: Actor) => a.viaje?.fase === "viajando" || (a.viaje?.fase === "entrando" && a.viaje.reloj > 0.45);
+    const enCabina = (a: Actor) => a.viaje?.fase === "viajando" || (a.viaje?.fase === "entrando" && ocupado[a.viaje.carro] === a && a.viaje.reloj > 0.45);
 
     // El agente bajo el mouse muestra su etiqueta completa (nombre y cargo).
     let encima: string | null = null;
@@ -456,16 +492,17 @@ export function TowerCanvas() {
       // Ascensor: puertas abiertas donde toca y el visor con la planta de la cabina.
       for (let p = 0; p < NOMBRE_PISO.length; p++) {
         const techo = ty + (TAPA_PX + p * PISO_PX) * k;
-        if ((puertaHasta.get(p) ?? 0) > ahora && lista(ascAbierto)) {
+        ASCENSORES.forEach(({ abierto: o }, carro) => {
+          if ((puertaHasta.get(`${p}:${carro}`) ?? 0) <= ahora || !lista(ascAbierto)) return;
           const s = ascAbierto.naturalWidth / 440;
-          ctx.drawImage(ascAbierto, (ASC_ABIERTO.x - 24) * s, 0, ASC_ABIERTO.w * s, ascAbierto.naturalHeight, tx + ASC_ABIERTO.x * k, techo, ASC_ABIERTO.w * k, ascAbierto.naturalHeight / s * k);
-        }
+          ctx.drawImage(ascAbierto, (o.x - 24) * s, 0, o.w * s, ascAbierto.naturalHeight, tx + o.x * k, techo, o.w * k, (ascAbierto.naturalHeight / s) * k);
+        });
         const v = ASC_VISOR;
         ctx.fillStyle = "#ffb347";
         ctx.font = `700 ${v.h * 1.05 * k}px ${FONT_FAMILY}`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(NOMBRE_PISO[Math.round(cabina)], tx + (v.x + v.w / 2) * k, techo + (v.y + v.h / 2) * k);
+        ctx.fillText(NOMBRE_PISO[Math.round(cabinas[0])], tx + (v.x + v.w / 2) * k, techo + (v.y + v.h / 2) * k);
       }
 
       // El cartel del techo, parado sobre la losa con dos patas.
@@ -580,6 +617,15 @@ export function TowerCanvas() {
     setElegido(null);
   };
 
+  // Un agente deriva el caso a otro: el primero vuelve a su piso, el otro sube
+  // a tu oficina y su chat se abre con el caso listo para mandar.
+  const derivar = (id: string, caso: string) => {
+    const t = TEAM.find((x) => x.id === id);
+    if (!t) return;
+    cerrarChat();
+    llamarRef.current(id, () => setElegido({ agente: t, avatar: retratoRef.current(t), borrador: caso }));
+  };
+
   return (
     <div ref={wrapRef} style={{ position: "fixed", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "#0b0814" }}>
       <canvas ref={canvasRef} style={{ display: "block" }} />
@@ -594,7 +640,15 @@ export function TowerCanvas() {
         SALIR
       </button>
       {elegido && (
-        <ChatModal key={elegido.agente.id} agente={elegido.agente} avatar={elegido.avatar} abrirVoz={elegido.abrirVoz} onClose={cerrarChat} />
+        <ChatModal
+          key={elegido.agente.id}
+          agente={elegido.agente}
+          avatar={elegido.avatar}
+          abrirVoz={elegido.abrirVoz}
+          borrador={elegido.borrador}
+          onClose={cerrarChat}
+          onDerivar={derivar}
+        />
       )}
       {ajustes && (
         <AjustesModal

@@ -1,0 +1,65 @@
+{
+  "version": "1.0",
+  "aprobado": "2026-12-05",
+  "nota": "Fuente única de los agentes que publica Pymia.Lat. La web y la oficina virtual leen este archivo: nombres, áreas, problemas y la cifra de 21 salen solo de aquí. DIANA y MINERVA son la puerta de entrada y no cuentan entre los 21.",
+  "total_expertos": 21,
+  "areas": [
+    { "id": "direccion", "nombre": "Dirección" },
+    { "id": "finanzas", "nombre": "Finanzas" },
+    { "id": "comercial", "nombre": "Comercial" },
+    { "id": "operaciones", "nombre": "Operaciones" },
+    { "id": "personas", "nombre": "Personas" },
+    { "id": "legal", "nombre": "Legal y cumplimiento" },
+    { "id": "datos", "nombre": "Datos y tecnología" }
+  ],
+  "puerta": [
+    {
+      "id": "diana",
+      "nombre": "DIANA",
+      "cargo": "Recepción",
+      "que_hace": "Recibe a cada visitante en el chat y por WhatsApp, entiende qué le pasa y lo deriva al experto o al diagnóstico."
+    },
+    {
+      "id": "minerva",
+      "nombre": "MINERVA",
+      "cargo": "Diagnóstico",
+      "que_hace": "Hace el Diagnóstico Digital y decide si el problema lo resuelve un experto o un equipo."
+    }
+  ],
+  "expertos": [
+    { "id": "orion", "nombre": "ORION", "area": "direccion", "cargo": "Dirección general", "problema": "Hago de todo y no sé por dónde empezar.", "que_hace": "Ordena prioridades, arma el plan y coordina a los equipos de expertos." },
+    { "id": "dedalo", "nombre": "DÉDALO", "area": "direccion", "cargo": "Innovación y nuevos negocios", "problema": "Quiero crecer o lanzar algo nuevo y no sé si conviene.", "que_hace": "Evalúa nuevos productos, mercados y modelos de negocio." },
+    { "id": "pluto", "nombre": "PLUTO", "area": "finanzas", "cargo": "Finanzas", "problema": "No sé si gano plata y me falta caja.", "que_hace": "Flujo de caja, presupuesto, rentabilidad y financiamiento." },
+    { "id": "atlas", "nombre": "ATLAS", "area": "finanzas", "cargo": "Costos y precios", "problema": "No sé cuánto me cuesta cada producto ni si mis precios cubren los costos.", "que_hace": "Costeo por producto y servicio, márgenes y precios." },
+    { "id": "clio", "nombre": "CLIO", "area": "finanzas", "cargo": "Contabilidad e impuestos", "problema": "Los impuestos y la contabilidad me superan.", "que_hace": "Contabilidad, impuestos y vencimientos fiscales." },
+    { "id": "midas", "nombre": "MIDAS", "area": "finanzas", "cargo": "Facturación y cobranza", "problema": "Me deben plata y cobro tarde.", "que_hace": "Facturación, cobranza y conciliación de pagos." },
+    { "id": "venus", "nombre": "VENUS", "area": "comercial", "cargo": "Ventas", "problema": "Vendo poco y me cuesta cerrar.", "que_hace": "Proceso de ventas, propuestas y seguimiento de oportunidades." },
+    { "id": "athena", "nombre": "ATHENA", "area": "comercial", "cargo": "Marketing y LinkedIn", "problema": "Nadie conoce mi marca.", "que_hace": "Marketing, contenidos, LinkedIn y la newsletter." },
+    { "id": "helios", "nombre": "HELIOS", "area": "comercial", "cargo": "Presencia digital", "problema": "No aparezco en Google ni en redes.", "que_hace": "Web, SEO, redes sociales y comercio electrónico." },
+    { "id": "apollo", "nombre": "APOLLO", "area": "comercial", "cargo": "Atención y posventa", "problema": "Pierdo clientes y no hago seguimiento.", "que_hace": "Atención y posventa, fidelización y satisfacción." },
+    { "id": "kronos", "nombre": "KRONOS", "area": "operaciones", "cargo": "Procesos y productividad", "problema": "Todo depende de personas y de planillas.", "que_hace": "Procesos, tiempos y productividad." },
+    { "id": "demeter", "nombre": "DEMETER", "area": "operaciones", "cargo": "Inventario y stock", "problema": "Se me vence, me sobra o me falta mercadería.", "que_hace": "Inventario, stock y vencimientos (el corazón de Vencimiento Cero)." },
+    { "id": "odiseo", "nombre": "ODISEO", "area": "operaciones", "cargo": "Compras y logística", "problema": "Compro caro, tarde o mal, y la entrega falla.", "que_hace": "Compras, proveedores y logística." },
+    { "id": "hestia", "nombre": "HESTIA", "area": "personas", "cargo": "Recursos humanos", "problema": "Me cuesta contratar, retener y organizar al equipo.", "que_hace": "Selección, sueldos, roles, clima y desempeño." },
+    { "id": "quiron", "nombre": "QUIRÓN", "area": "personas", "cargo": "Capacitación", "problema": "Mi equipo no sabe usar la tecnología.", "que_hace": "Capacitación del equipo en IA y herramientas." },
+    { "id": "temis", "nombre": "TEMIS", "area": "legal", "cargo": "Legal", "problema": "Firmo contratos sin entenderlos.", "que_hace": "Contratos, protección de datos y términos." },
+    { "id": "hefesto", "nombre": "HEFESTO", "area": "legal", "cargo": "Regulación y habilitaciones", "problema": "Me ahogan las habilitaciones y los entes de control.", "que_hace": "Regulación sectorial (ANMAT y otros entes) y habilitaciones." },
+    { "id": "prova", "nombre": "PROVA", "area": "legal", "cargo": "Calidad", "problema": "Cometemos los mismos errores una y otra vez.", "que_hace": "Calidad, ISO 9001 y control de procesos." },
+    { "id": "prometeo", "nombre": "PROMETEO", "area": "legal", "cargo": "Riesgos y seguridad", "problema": "Si se cae el sistema o me hackean, me fundo.", "que_hace": "Riesgos, ciberseguridad y continuidad del negocio." },
+    { "id": "lumina", "nombre": "LUMINA", "area": "datos", "cargo": "Datos e indicadores", "problema": "Decido a ciegas, sin números.", "que_hace": "Tableros, indicadores y reportes." },
+    { "id": "nexus", "nombre": "NEXUS", "area": "datos", "cargo": "Automatización", "problema": "Nada está conectado y copio datos a mano.", "que_hace": "Automatización e integración de sistemas (el núcleo de Automatización Express)." }
+  ],
+  "equipos": [
+    { "id": "margen", "problema": "Vendemos más pero ganamos menos.", "lider": "orion", "expertos": ["atlas", "pluto", "lumina", "kronos"] },
+    { "id": "stock", "problema": "Se nos vence o falta mercadería.", "lider": "orion", "expertos": ["demeter", "odiseo", "lumina", "hefesto"], "nota": "HEFESTO se suma en el sector farmacéutico." },
+    { "id": "crecer", "problema": "Queremos vender más sin contratar.", "lider": "orion", "expertos": ["venus", "athena", "helios", "nexus", "apollo"] },
+    { "id": "caja", "problema": "Cobramos tarde y nos falta caja.", "lider": "orion", "expertos": ["midas", "pluto", "clio", "venus"] },
+    { "id": "profesionalizar", "problema": "Queremos profesionalizar la empresa o certificarla.", "lider": "orion", "expertos": ["prova", "kronos", "temis", "hestia"] }
+  ],
+  "servicios": [
+    { "id": "evaluador", "nombre": "Evaluador ADN", "precio_usd": 0, "quien": "Mide los procesos y sugiere el experto que más ayuda." },
+    { "id": "diagnostico", "nombre": "Diagnóstico Digital", "precio_usd": 299, "duracion": "1–2 horas", "quien": "MINERVA diagnostica y asigna un experto o un equipo." },
+    { "id": "express", "nombre": "Automatización Express", "precio_usd": 799, "duracion": "5–7 días", "quien": "Un experto define los 3 automatismos y NEXUS los implementa." },
+    { "id": "total", "nombre": "Transformación Total", "precio_usd": 2499, "duracion": "60 días", "quien": "Los 21 expertos, coordinados por ORION." }
+  ]
+}

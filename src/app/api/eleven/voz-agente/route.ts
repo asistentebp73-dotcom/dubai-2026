@@ -1,6 +1,6 @@
 import { asignarVozAgente } from "@/lib/config";
 import { eleven, respuestaError } from "@/lib/eleven";
-import { buscarAgente } from "@/app/agentes-intrebu/equipo";
+import { buscarAgente } from "@/app/agentes-pymia/equipo";
 
 /** Elige la voz con la que 🔊 lee las respuestas de un agente (o la quita con ""). */
 export async function POST(req: Request) {

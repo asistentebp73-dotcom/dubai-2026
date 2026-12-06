@@ -1,8 +1,8 @@
-# Agentes Intrebu
+# Agentes Pymia.Lat
 
-La oficina de agentes de IA de Intrebu: una torre en pixel art (INTREBU HQ) con el equipo de agentes trabajando en sus pisos. Al hacer clic en un agente se abre su chat, con Claude como cerebro y ElevenLabs como voz.
+La oficina de agentes de IA de Pymia.Lat: una torre en pixel art (PYMIA.LAT HQ) con el equipo de agentes trabajando en sus pisos. Al hacer clic en un agente se abre su chat, con Claude como cerebro y ElevenLabs como voz.
 
-![Torre INTREBU HQ](public/intrebu/torre.webp)
+![Torre PYMIA.LAT HQ](public/pymia/torre.webp)
 
 ## Qué hace
 
@@ -19,7 +19,7 @@ echo "CLAUDE_JSONL_DIR=$HOME/.claude/projects/<carpeta-del-proyecto>" > .env.loc
 npm run dev
 ```
 
-Abre `http://localhost:3000/agentes-intrebu`, entra a **⚙ Ajustes** y guarda la llave de Claude.
+Abre `http://localhost:3000/agentes-pymia`, entra a **⚙ Ajustes** y guarda la llave de Claude.
 
 `CLAUDE_JSONL_DIR` es la carpeta donde Claude Code guarda las sesiones del proyecto que quieres ver en vivo: la ruta del proyecto con `/` cambiado por `-` (por ejemplo `/Users/ana/web` → `-Users-ana-web`).
 
@@ -45,14 +45,14 @@ Las rutas `/api/config`, `/api/chat` y `/api/tts` no tienen login. Protégelas (
 
 ```
 src/app/
-├── agentes-intrebu/
+├── agentes-pymia/
 │   ├── TowerCanvas.tsx   ← la torre y los personajes
 │   ├── ChatModal.tsx     ← el chat de cada agente
 │   ├── AjustesModal.tsx  ← las llaves de API y sus pruebas
 │   ├── equipo.ts         ← quién es quién y dónde trabaja
 │   └── fichas.ts         ← rol, voz y habilidades de cada agente
 └── api/
-    ├── agentes-intrebu/agents-stream/  ← sesiones de Claude Code en vivo
+    ├── agentes-pymia/agents-stream/  ← sesiones de Claude Code en vivo
     ├── chat/    ← el cerebro (Claude)
     ├── tts/     ← la voz (ElevenLabs)
     └── config/  ← guardar y probar las llaves

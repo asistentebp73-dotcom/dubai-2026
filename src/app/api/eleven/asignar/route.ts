@@ -1,6 +1,6 @@
 import { asignarAgenteVoz } from "@/lib/config";
 import { eleven, respuestaError } from "@/lib/eleven";
-import { buscarAgente } from "@/app/agentes-intrebu/equipo";
+import { buscarAgente } from "@/app/agentes-pymia/equipo";
 
 /** Asigna a un agente de la oficina un agente de ElevenLabs que ya existe (o lo quita con ""). */
 export async function POST(req: Request) {

@@ -1,6 +1,6 @@
 import { asignarAgenteVoz } from "@/lib/config";
 import { eleven, respuestaError } from "@/lib/eleven";
-import { buscarAgente } from "@/app/agentes-intrebu/equipo";
+import { buscarAgente } from "@/app/agentes-pymia/equipo";
 
 /**
  * Crea en ElevenLabs el agente de voz de un agente de la oficina y se lo
@@ -18,8 +18,8 @@ export async function POST(req: Request) {
     const creado = await eleven<{ agent_id: string }>("/v1/convai/agents/create", {
       method: "POST",
       body: JSON.stringify({
-        name: `${t.name} · INTREBU HQ`,
-        tags: ["intrebu-hq"],
+        name: `${t.name} · PYMIA.LAT HQ`,
+        tags: ["pymia-hq"],
         conversation_config: {
           agent: {
             first_message: (b.primerMensaje ?? "").trim(),
@@ -32,7 +32,7 @@ export async function POST(req: Request) {
       }),
     });
     asignarAgenteVoz(t.id, creado.agent_id);
-    return Response.json({ elevenAgentId: creado.agent_id, nombre: `${t.name} · INTREBU HQ` });
+    return Response.json({ elevenAgentId: creado.agent_id, nombre: `${t.name} · PYMIA.LAT HQ` });
   } catch (e) {
     return respuestaError(e);
   }

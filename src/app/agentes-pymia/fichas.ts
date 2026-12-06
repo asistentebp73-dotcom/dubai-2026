@@ -1,6 +1,21 @@
-// Generado desde AgentesIA/demo-agente-social/agentes.json (solo rol y habilidades).
-export interface FichaAgente { id: string; rol: string; voz: boolean; habilidades: string[] }
-export const FICHAS: Record<string, FichaAgente> = Object.fromEntries(([
+import { AGENTES_CATALOGO, rolDe } from "@/lib/catalogo";
+
+export interface FichaAgente {
+  id: string;
+  rol: string;
+  voz: boolean;
+  habilidades: string[];
+  /** Agentes del catálogo: el problema de la pyme que resuelven, en palabras del dueño. */
+  problema?: string;
+}
+
+// Habilidades extra de algunos agentes del catálogo (atajos del chat).
+const HABILIDADES_CATALOGO: Record<string, string[]> = {
+  athena: ["linkedin", "newsletter"],
+};
+
+// Equipo anterior, oculto: generado desde AgentesIA/demo-agente-social/agentes.json (solo rol y habilidades).
+const FICHAS_ANTERIORES: Record<string, FichaAgente> = Object.fromEntries(([
   {
     "id": "nico",
     "rol": "community manager de una pequeña agencia",
@@ -160,3 +175,13 @@ export const FICHAS: Record<string, FichaAgente> = Object.fromEntries(([
     ]
   }
 ] as FichaAgente[]).map((f) => [f.id, f]));
+
+export const FICHAS: Record<string, FichaAgente> = {
+  ...FICHAS_ANTERIORES,
+  ...Object.fromEntries(
+    AGENTES_CATALOGO.map((a) => [
+      a.id,
+      { id: a.id, rol: rolDe(a), voz: a.id === "diana", habilidades: HABILIDADES_CATALOGO[a.id] ?? [], problema: a.problema },
+    ]),
+  ),
+};

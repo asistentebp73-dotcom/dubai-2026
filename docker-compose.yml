@@ -1,5 +1,5 @@
 services:
-  agentes-intrebu:
+  agentes-pymia:
     build: .
     ports:
       - "3000:3000"

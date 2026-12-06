@@ -11,6 +11,12 @@ export interface Config {
   elevenKey?: string;
   elevenVoz?: string;
   composioKey?: string;
+  /** Ruta de la cuenta de servicio de Google Cloud (JSON) para Vertex AI. */
+  vertexKeyFile?: string;
+  /** Región de Claude en Vertex (por defecto "global"). */
+  vertexRegion?: string;
+  /** Quién piensa por los agentes: "vertex" (Claude en Vertex) o "anthropic" (llave de Claude). */
+  cerebro?: string;
   /** Agente de ElevenLabs (agent_…) asignado a cada agente de la oficina, por id. */
   agentesVoz?: Record<string, string>;
   /** Voz de ElevenLabs con la que 🔊 lee las respuestas de cada agente, por id. */
@@ -87,6 +93,9 @@ export function estadoPublico() {
     anthropic: { llave: enmascarar(c.anthropicKey), modelo: c.anthropicModel ?? MODELO_POR_DEFECTO, modelos: MODELOS },
     eleven: { llave: enmascarar(c.elevenKey), voz: c.elevenVoz ?? "" },
     composio: { llave: enmascarar(c.composioKey) },
+    // Solo el nombre del archivo de la cuenta de servicio, no la ruta ni su contenido.
+    vertex: { archivo: c.vertexKeyFile ? path.basename(c.vertexKeyFile) : null, region: c.vertexRegion ?? "global" },
+    cerebro: c.cerebro ?? (c.vertexKeyFile ? "vertex" : "anthropic"),
     // Los ID de agente de ElevenLabs no son secretos: sin la llave no sirven de nada.
     agentesVoz: c.agentesVoz ?? {},
     vocesAgente: c.vocesAgente ?? {},

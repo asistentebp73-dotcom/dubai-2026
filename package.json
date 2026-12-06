@@ -1,5 +1,5 @@
 {
-  "name": "agentes-intrebu",
+  "name": "agentes-pymia",
   "version": "1.0.0",
   "private": true,
   "scripts": {
@@ -9,7 +9,9 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",
+    "@anthropic-ai/vertex-sdk": "^1.1.5",
     "@elevenlabs/client": "^1.39.0",
+    "google-auth-library": "^10.9.1",
     "next": "16.1.6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

@@ -6,7 +6,7 @@
  * el reconocimiento de voz del navegador. El historial vive en este navegador.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { areaDe, type Tenant } from "./equipo";
 import { FICHAS } from "./fichas";
 import { PanelVoz, useLlamada } from "./VozEnVivo";
@@ -33,6 +33,8 @@ const POR_HABILIDAD: [string, string][] = [
   ["lovable", "Arma un mockup de landing para un restaurante"],
   ["correo", "Redacta un correo de seguimiento a un cliente"],
   ["web", "Publica una propuesta web de ejemplo"],
+  ["newsletter", "Prepara la próxima edición de la newsletter"],
+  ["linkedin", "Escribe un post para promocionar la newsletter"],
 ];
 const GENERICOS = ["Qué puedes hacer por mí", "Resume lo que hiciste hoy"];
 const MAX_CHIPS = 4;
@@ -45,12 +47,41 @@ const NOMBRE_MODELO: Record<string, string> = {
   "claude-fable-5-2": "Claude Fable 5.2",
 };
 
+// Imágenes y videos que crean los agentes: el servidor los manda como [[imagen:url]] / [[video:url]].
+const MARCA_MEDIO = /\[\[(imagen|video):(\/api\/media\/[\w.-]+)\]\]/g;
+
+function sinMedios(texto: string) {
+  return texto.replace(MARCA_MEDIO, "").trim();
+}
+
+function Contenido({ texto }: { texto: string }) {
+  const partes: ReactNode[] = [];
+  let desde = 0;
+  for (const m of texto.matchAll(MARCA_MEDIO)) {
+    const i = m.index ?? 0;
+    if (i > desde) partes.push(texto.slice(desde, i));
+    const [, tipo, url] = m;
+    partes.push(
+      tipo === "imagen" ? (
+        <a key={i} href={url} target="_blank" rel="noreferrer" className="chat-2077__medio">
+          <img src={url} alt="Imagen creada por el agente" />
+        </a>
+      ) : (
+        <video key={i} src={url} controls playsInline className="chat-2077__medio" />
+      ),
+    );
+    desde = i + m[0].length;
+  }
+  if (desde < texto.length) partes.push(texto.slice(desde));
+  return <>{partes}</>;
+}
+
 function hora(ts: number) {
   return new Date(ts).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit", hour12: true }).toUpperCase();
 }
 
 function claveHistorial(id: string) {
-  return `intrebu-chat:${id}`;
+  return `pymia-chat:${id}`;
 }
 
 // Tipos mínimos del dictado del navegador (Chrome/Safari los exponen con prefijo).
@@ -79,7 +110,8 @@ export function ChatModal({
   const ficha = FICHAS[agente.id];
   const rol = ficha?.rol ?? areaDe(agente);
   const habilidades = ficha?.habilidades ?? [];
-  const chips = [...POR_HABILIDAD.filter(([h]) => habilidades.includes(h)).map(([, t]) => t), ...GENERICOS].slice(0, MAX_CHIPS);
+  // Agentes del catálogo: el primer atajo es el problema que resuelven, en palabras del dueño.
+  const chips = [...(ficha?.problema ? [ficha.problema] : []), ...POR_HABILIDAD.filter(([h]) => habilidades.includes(h)).map(([, t]) => t), ...GENERICOS].slice(0, MAX_CHIPS);
 
   const saludo = useCallback(
     (): Mensaje => ({ role: "assistant", content: `¡Hey! Soy ${agente.name}, ${rol}. Dime qué necesitas.`, at: Date.now() }),
@@ -223,7 +255,7 @@ export function ChatModal({
           const parcial = acumulado;
           setMensajes((ms) => [...ms.slice(0, -1), { ...ms[ms.length - 1], content: parcial }]);
         }
-        if (vozOn && acumulado.trim()) void hablar(acumulado);
+        if (vozOn && sinMedios(acumulado)) void hablar(sinMedios(acumulado));
       } catch (e) {
         if (ctrl.signal.aborted) return;
         const msg = e instanceof Error ? e.message : "No se pudo conectar.";
@@ -368,7 +400,7 @@ export function ChatModal({
                   <b>{yo ? "TÚ" : agente.name.toUpperCase()}</b> · {hora(m.at)}{m.voz ? " · 📞 VOZ" : ""}
                 </div>
                 <div className="chat-2077__packet">
-                  {m.content}
+                  <Contenido texto={m.content} />
                   {escribiendo && <span className="chat-2077__cursor" />}
                 </div>
               </div>

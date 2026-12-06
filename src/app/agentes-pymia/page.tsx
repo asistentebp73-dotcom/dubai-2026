@@ -2,6 +2,6 @@
 
 import { TowerCanvas } from "./TowerCanvas";
 
-export default function AgentesIntrebuPage() {
+export default function AgentesPymiaPage() {
   return <TowerCanvas />;
 }

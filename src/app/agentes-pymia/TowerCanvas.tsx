@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * INTREBU HQ — la torre de cinco plantas con el equipo de agentes.
+ * PYMIA.LAT HQ — la torre de cinco plantas con el equipo de agentes.
  *
- * Fondo: public/intrebu/torre.webp (1376×956), la misma escena "building" de
+ * Fondo: public/pymia/torre.webp (1376×956), la misma escena "building" de
  * AgentesIA. Todas las coordenadas son fracciones del cuadro (0-1), así que la
  * escena se ve igual a cualquier tamaño.
  *
@@ -46,7 +46,7 @@ const LABEL_BORDER = "rgba(140, 130, 200, 0.85)";
 const LABEL_NAME = "#9fb4ff";
 const LABEL_TEXT = "#f2f2f7";
 const LABEL_FONT = 14; // en píxeles de cuadro
-const TITLE = "INTREBU HQ";
+const TITLE = "PYMIA.LAT HQ";
 const FONT_FAMILY = "'FS Pixel Sans', monospace";
 
 const WALK_SPEED = 0.035; // fracción del ancho por segundo
@@ -134,12 +134,12 @@ export function TowerCanvas() {
     const ctx = canvas.getContext("2d")!;
 
     const bg = new Image();
-    bg.src = "/intrebu/torre.webp";
+    bg.src = "/pymia/torre.webp";
     // La fuente solo la usa el canvas: sin pedirla, el navegador no la descarga.
     void document.fonts?.load(`12px ${FONT_FAMILY}`);
     const sheets = Array.from({ length: 6 }, (_, i) => {
       const im = new Image();
-      im.src = `/intrebu/chars/char_${i}.png`;
+      im.src = `/pymia/chars/char_${i}.png`;
       return im;
     });
 

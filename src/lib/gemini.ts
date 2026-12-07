@@ -93,6 +93,70 @@ export async function preguntarGemini(modelo: string, system: string, pregunta: 
     .join("");
 }
 
+/** Una respuesta en JSON con la forma que pide `schema` (sin herramientas). */
+export async function jsonGemini<T>(modelo: string, system: string, pregunta: string, schema: unknown): Promise<T> {
+  for (let intento = 0; intento < 2; intento++) {
+    const r = await llamar(modelo, "generateContent", {
+      systemInstruction: { parts: [{ text: system }] },
+      contents: [{ role: "user", parts: [{ text: pregunta }] }],
+      generationConfig: { maxOutputTokens: MAX_SALIDA, responseMimeType: "application/json", responseSchema: esquema(schema) },
+    });
+    const j = (await r.json()) as { candidates?: { content?: { parts?: Parte[] }; finishReason?: string }[] };
+    const c = j.candidates?.[0];
+    if (c?.finishReason === "SAFETY" || c?.finishReason === "PROHIBITED_CONTENT") throw new ErrorGemini(422, "Gemini no quiso escribir sobre ese tema.");
+    const texto = (c?.content?.parts ?? [])
+      .filter((p) => p.text && !p.thought)
+      .map((p) => p.text)
+      .join("");
+    try {
+      return JSON.parse(texto) as T;
+    } catch {
+      // Cortado o mal formado: un reintento.
+    }
+  }
+  throw new ErrorGemini(502, "Gemini devolvió una respuesta incompleta. Probá de nuevo.");
+}
+
+export interface Fuente {
+  titulo: string;
+  url: string;
+}
+
+/**
+ * Una respuesta que se apoya en búsquedas de Google (grounding): devuelve el
+ * texto y las páginas que consultó, para que el dueño pueda verificarlas.
+ */
+export async function investigarGemini(modelo: string, system: string, pregunta: string): Promise<{ texto: string; fuentes: Fuente[]; busquedas: string[] }> {
+  const r = await llamar(modelo, "generateContent", {
+    systemInstruction: { parts: [{ text: system }] },
+    contents: [{ role: "user", parts: [{ text: pregunta }] }],
+    tools: [{ googleSearch: {} }],
+    generationConfig: { maxOutputTokens: MAX_SALIDA },
+  });
+  const j = (await r.json()) as {
+    candidates?: {
+      content?: { parts?: Parte[] };
+      finishReason?: string;
+      groundingMetadata?: { webSearchQueries?: string[]; groundingChunks?: { web?: { title?: string; uri?: string } }[] };
+    }[];
+  };
+  const c = j.candidates?.[0];
+  if (c?.finishReason === "SAFETY" || c?.finishReason === "PROHIBITED_CONTENT") throw new ErrorGemini(422, "Gemini no quiso escribir sobre ese tema.");
+  const texto = (c?.content?.parts ?? [])
+    .filter((p) => p.text && !p.thought)
+    .map((p) => p.text)
+    .join("");
+  const vistas = new Set<string>();
+  const fuentes: Fuente[] = [];
+  for (const ch of c?.groundingMetadata?.groundingChunks ?? []) {
+    const url = ch.web?.uri;
+    if (!url || vistas.has(url)) continue;
+    vistas.add(url);
+    fuentes.push({ titulo: ch.web?.title || url, url });
+  }
+  return { texto, fuentes, busquedas: c?.groundingMetadata?.webSearchQueries ?? [] };
+}
+
 /**
  * Conversación completa: escribe el texto a medida que llega, ejecuta las
  * herramientas que pida el modelo y le devuelve los resultados, hasta que

@@ -6,6 +6,10 @@ import { ASPECTOS_IMAGEN, claudeEnVertex, cuentaVertex, generarImagen, generarVi
 import { areaDe, buscarAgente } from "@/app/agentes-pymia/equipo";
 import { FICHAS } from "@/app/agentes-pymia/fichas";
 import { agenteCatalogo, CATALOGO, nombreArea } from "@/lib/catalogo";
+import { escalar } from "@/lib/bandeja";
+import { textoMarca } from "@/lib/marca";
+import { producir } from "@/lib/redes";
+import { agenteRedes, ASISTENTE_BP, CM, EQUIPO_REDES, JEFA_REDES, REDES, redDe, REMOTOS, type RedId } from "@/lib/redes-equipo";
 
 /**
  * El cerebro de cada agente, con su rol como system prompt. Piensa con Gemini en
@@ -71,6 +75,12 @@ function presentacionCatalogo(id: string): string | null {
     return [base, `Lo que haces: ${a.que_hace}`, "Haz preguntas cortas, de a una, para entender el problema. Cierra diciendo si lo resuelve un experto (cuál) o un equipo coordinado por ORION (quiénes y por qué), y usa derivar_a_experto: al experto, o a ORION si hace falta un equipo.", equipo, `Equipos ya armados para problemas complejos:\n${EQUIPOS}`].join("\n\n");
   }
   const partes = [base, `El problema de las pymes que resuelves: "${a.problema}" Lo que haces: ${a.que_hace}`];
+  if (id === JEFA_REDES) {
+    partes.push(
+      `Además diriges el equipo de redes del dueño, que trabaja home office: ${EQUIPO_REDES.map((x) => `${x.nombre} (${x.cargo})`).join(", ")}. ${CM.nombre} los coordina, revisa la calidad de cada publicación y te reporta. Para una publicación concreta usa crear_publicacion (la produce el especialista y la revisa ${CM.nombre}); para hablar con alguien del equipo, derivar_a_experto. Si algo necesita la decisión del dueño, escalar_al_dueno.`,
+      textoMarca(),
+    );
+  }
   if (id === "orion") {
     partes.push("Coordinas los equipos: cuando un problema es complejo, usa convocar_equipo con los expertos que aportan miradas distintas (de 2 a 5). Ellos te dan su mirada; tú entregas una sola recomendación, con los pasos en orden y quién se encarga de cada uno. No repitas lo que dijo cada experto: el dueño ya lo vio.", `Equipos ya armados:\n${EQUIPOS}`);
   } else {
@@ -80,7 +90,56 @@ function presentacionCatalogo(id: string): string | null {
   return partes.join("\n\n");
 }
 
+const EQUIPO_REMOTO = REMOTOS.map((x) => `- ${x.nombre} (${x.cargo}): ${x.que_hace}`).join("\n");
+
+/** Cuándo EUNOMIA le escala algo al dueño; todo lo demás lo resuelve ella. */
+const CRITERIO_ESCALAR = [
+  "URGENTE (escalar ya): un plazo legal, regulatorio o de auditoría que vence hoy o mañana; un cliente enojado o a punto de irse; un problema de plata grande (cobro, pago, multa); algo que necesita su firma hoy.",
+  "RELEVANTE (escalar, sin apuro): una oportunidad de negocio nueva (cliente, representación de una marca, alianza); propuestas y precios; cualquier cosa que hable en su nombre en público (entrevista, charla, prensa); y lo que no estés segura de poder decidir.",
+  "Todo lo demás lo resolvés vos o lo encargás: consultas de rutina, agenda, borradores, seguimiento, contenido (al equipo de redes) y tareas de un área (al experto de Pymia.Lat que corresponda).",
+].join("\n");
+
+/** Quién es un agente que trabaja fuera de la torre (equipo de redes o EUNOMIA). */
+function presentacionRemota(id: string): string | null {
+  const a = agenteRedes(id);
+  if (!a) return null;
+  if (id === ASISTENTE_BP.id) {
+    return [
+      `Eres ${a.nombre}, la asistente personal de Freddy Brun en su consultora, Buenas Prácticas, y el nexo entre la consultora y Pymia.Lat: Buenas Prácticas es cliente de Pymia.Lat. Trabajas desde Rosario.`,
+      "Tu trabajo es liberarle tiempo a Freddy: atiendes por él todo lo que se puede tercerizar y le escalas solo lo urgente o relevante (con escalar_al_dueno). Para cada tema decides: lo resuelves tú, se lo encargas a un experto de Pymia.Lat (derivar_a_experto), le pides contenido al equipo de redes (crear_publicacion o derivar a HERMES), o lo escalas.",
+      `CUÁNDO ESCALAR:\n${CRITERIO_ESCALAR}`,
+      "No haces de community manager: el contenido lo produce el equipo de redes; tú les das el brief de la consultora.",
+      textoMarca(),
+      `Los expertos de Pymia.Lat:\n${PLANTEL}`,
+      `El equipo remoto:\n${EQUIPO_REMOTO}`,
+    ].join("\n\n");
+  }
+  const jefe = id === CM.id ? "ATHENA, la directora de marketing (está en la torre)" : `${CM.nombre}, el community manager, que revisa la calidad de todo lo que haces; el equipo reporta a ATHENA`;
+  const red = a.red ? redDe(a.red) : undefined;
+  return [
+    `Eres ${a.nombre}, ${a.cargo} del equipo de redes de Freddy Brun. Trabajas home office. Reportas a ${jefe}. ${a.que_hace}`,
+    red ? `TU OFICIO EN ${red.nombre.toUpperCase()}:\n${red.oficio}` : `Coordinas a los especialistas de cada red, armas el plan semanal y apruebas una publicación solo si llega a la nota mínima de la rúbrica (gancho, valor, voz, formato, veracidad, llamada, originalidad).`,
+    textoMarca(),
+    `Para producir una publicación concreta usa crear_publicacion: investiga en Google, la redacta ${red ? "tu oficio" : "el especialista"}, la revisa ${CM.nombre} y queda en la sala de redes para que Freddy la apruebe. Las publicaciones salen de la cuenta de Freddy y con su voz. Nunca inventes datos, testimonios ni resultados.`,
+    id === CM.id ? "Si algo necesita la decisión de Freddy (una crisis en redes, un comentario delicado, una oportunidad grande), usa escalar_al_dueno." : "",
+    `El equipo remoto:\n${EQUIPO_REMOTO}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
 function systemPrompt(id: string, conMedios: boolean): string | null {
+  const remota = presentacionRemota(id);
+  if (remota) {
+    return [
+      remota,
+      "Hablas con Freddy por videollamada desde tu casa (este chat). Responde siempre en español rioplatense, en primera persona, con tono cercano y profesional, y sé breve salvo que te pidan algo largo.",
+      conMedios ? "Puedes crear imágenes con generar_imagen (prompt en inglés, sin texto dentro)." : "",
+      "Lo que todavía no tienes conectado: redes (no publicas), correo, WhatsApp, agenda, recordatorios y planillas. No prometas que vas a enviar, agendar, avisar en una fecha o llevar un registro por tu cuenta: prepara el texto, la plantilla o la planilla para que Freddy la use, y dile qué paso le toca a él. Lo que sí guardas: las publicaciones de la sala de redes y lo que escalas a su bandeja. No digas que hiciste algo que no hiciste.",
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+  }
   const t = buscarAgente(id);
   if (!t) return null;
   const f = FICHAS[id];
@@ -96,8 +155,9 @@ function systemPrompt(id: string, conMedios: boolean): string | null {
   ].filter(Boolean).join("\n\n");
 }
 
-// A quién se puede derivar: los 21 expertos y MINERVA (el diagnóstico).
-const DESTINOS = ["minerva", ...CATALOGO.expertos.map((e) => e.id)];
+// A quién se puede derivar: los 21 expertos, MINERVA (el diagnóstico) y quienes trabajan fuera de la torre.
+const DESTINOS = ["minerva", ...CATALOGO.expertos.map((e) => e.id), ...REMOTOS.map((x) => x.id)];
+const nombreDe = (id: string) => agenteCatalogo(id)?.nombre ?? agenteRedes(id)?.nombre;
 const EXPERTOS = CATALOGO.expertos.map((e) => e.id).filter((x) => x !== "orion");
 const MIN_EQUIPO = 2;
 const MAX_EQUIPO = 5;
@@ -110,7 +170,7 @@ const derivarPara = (id: string): Anthropic.Beta.BetaTool => ({
   input_schema: {
     type: "object",
     properties: {
-      experto: { type: "string", enum: DESTINOS.filter((x) => x !== id), description: "Id del agente al que se deriva." },
+      experto: { type: "string", enum: DESTINOS.filter((x) => x !== id), description: `Id del agente al que se deriva. Fuera de la torre: ${REMOTOS.map((x) => `${x.id} = ${x.nombre} (${x.cargo})`).join("; ")}.` },
       caso: { type: "string", description: "Resumen del caso para ese agente, escrito como si lo dijera el dueño, en primera persona: qué le pasa a su pyme, lo que ya se sabe y qué necesita. Dos a cinco frases." },
     },
     required: ["experto", "caso"],
@@ -167,6 +227,8 @@ const HERRAMIENTAS: Anthropic.Beta.BetaTool[] = [
 ];
 
 interface Contexto {
+  /** El agente que usa la herramienta. */
+  agente: string;
   escribir: (t: string) => void;
   /** Pregunta a un experto con su propio rol y devuelve su respuesta. */
   consultar: (id: string, caso: string) => Promise<string>;
@@ -176,12 +238,37 @@ interface Contexto {
 async function ejecutar(bloque: { name: string; input: unknown }, ctx: Contexto): Promise<{ marca: string; resultado: string }> {
   if (bloque.name === "derivar_a_experto") {
     const e = bloque.input as { experto?: string; caso?: string };
-    const destino = agenteCatalogo(e.experto ?? "");
-    if (!destino || !DESTINOS.includes(destino.id)) throw new Error("Ese agente no está en la oficina.");
+    const id = e.experto ?? "";
+    const nombre = nombreDe(id);
+    if (!nombre || !DESTINOS.includes(id)) throw new Error("Ese agente no está en la oficina.");
     const caso = (e.caso ?? "").trim().slice(0, 1500);
     return {
-      marca: `[[derivar:${destino.id}|${encodeURIComponent(caso)}]]`,
-      resultado: `Listo: el dueño ve un botón para llamar a ${destino.nombre} con el caso. No repitas el resumen; despídete en una frase.`,
+      marca: `[[derivar:${id}|${encodeURIComponent(caso)}]]`,
+      resultado: `Listo: el dueño ve un botón para llamar a ${nombre} con el caso. No repitas el resumen; despídete en una frase.`,
+    };
+  }
+  if (bloque.name === "crear_publicacion") {
+    const e = bloque.input as { red?: string; formato?: string; tema?: string; marca?: string };
+    const red = redDe(e.red ?? "");
+    if (!red) throw new Error("Esa red no existe.");
+    const pieza = await producir(
+      { red: red.id, formato: e.formato, tema: (e.tema ?? "").trim().slice(0, 600) || undefined, marca: e.marca, pedidoPor: ctx.agente },
+      (aviso) => ctx.escribir(`${aviso}\n`),
+    );
+    const rev = pieza.revisiones.at(-1);
+    ctx.escribir(`\n📌 «${pieza.gancho}» — nota de ${CM.nombre}: ${rev?.promedio ?? "—"}/10 · ${pieza.estado === "lista" ? "✅ aprobada, lista para tu OK" : "⚠ quedó en revisión"} (🏠 Redes → Publicaciones).\n\n`);
+    return {
+      marca: "",
+      resultado: `Publicación producida y guardada en la sala de redes (estado: ${pieza.estado}; nota ${rev?.promedio ?? "—"}/10; observaciones de ${CM.nombre}: ${rev?.observaciones ?? "—"}). El chat ya mostró el gancho y la nota: no repitas la publicación; en una o dos frases di qué ángulo elegiste y qué falta (aprobarla, crear la imagen, grabar el video).`,
+    };
+  }
+  if (bloque.name === "escalar_al_dueno") {
+    const e = bloque.input as { asunto?: string; detalle?: string; pide?: string; prioridad?: string };
+    if (!e.asunto?.trim()) throw new Error("Falta el asunto.");
+    const item = escalar({ de: ctx.agente, asunto: e.asunto, detalle: e.detalle ?? "", pide: e.pide ?? "", prioridad: e.prioridad === "urgente" ? "urgente" : "relevante" });
+    return {
+      marca: "",
+      resultado: `Escalado a la bandeja del dueño como ${item.prioridad} («${item.asunto}»). Avísale en una frase que se lo dejaste en su bandeja (📥).`,
     };
   }
   if (bloque.name === "convocar_equipo") {
@@ -234,13 +321,61 @@ const AVISO_HERRAMIENTA: Record<string, string> = {
   generar_video: "🎬 Creando el video (tarda unos minutos)…",
   derivar_a_experto: "",
   convocar_equipo: "🏢 Convocando al equipo…",
+  crear_publicacion: "📣 Produciendo la publicación (1 a 3 minutos)…",
+  escalar_al_dueno: "📥 Escalando a tu bandeja…",
 };
 
-/** Las herramientas de cada agente: derivar todos (menos a sí mismo); ORION, además, convoca equipos. */
+/** crear_publicacion: el especialista, en su red; HERMES, ATHENA y EUNOMIA, en cualquiera. */
+const crearPublicacionPara = (redes: RedId[]): Anthropic.Beta.BetaTool => ({
+  name: "crear_publicacion",
+  description:
+    "Produce una publicación completa para una red de Freddy: el especialista investiga en Google y la redacta, HERMES (el community manager) la revisa con la rúbrica de calidad y se corrige si hace falta. Queda en la sala de redes para que Freddy la apruebe y la publique. Tarda de 1 a 3 minutos.",
+  input_schema: {
+    type: "object",
+    properties: {
+      red: { type: "string", enum: redes, description: "La red." },
+      formato: {
+        type: "string",
+        description: `Id del formato. ${REDES.filter((r) => redes.includes(r.id)).map((r) => `${r.id}: ${r.formatos.map((f) => f.id).join(", ")}`).join("; ")}.`,
+      },
+      tema: { type: "string", description: "El tema y el ángulo, con todo lo que Freddy pidió." },
+      marca: { type: "string", enum: ["pymia", "bp", "ambas", "auto"], description: "A qué marca empuja: PYMIA.LAT, Buenas Prácticas, las dos o que elija el especialista." },
+    },
+    required: ["red", "formato", "tema", "marca"],
+    additionalProperties: false,
+  },
+  strict: true,
+});
+
+const ESCALAR: Anthropic.Beta.BetaTool = {
+  name: "escalar_al_dueno",
+  description: "Deja un tema en la bandeja personal de Freddy (📥). Solo para lo urgente o relevante que necesita su decisión; lo demás se resuelve sin él.",
+  input_schema: {
+    type: "object",
+    properties: {
+      asunto: { type: "string", description: "Una línea." },
+      detalle: { type: "string", description: "Qué pasa, lo que ya se sabe y lo que ya hiciste." },
+      pide: { type: "string", description: "Qué necesitás de Freddy: decidir, firmar, llamar a alguien…" },
+      prioridad: { type: "string", enum: ["urgente", "relevante"] },
+    },
+    required: ["asunto", "detalle", "pide", "prioridad"],
+    additionalProperties: false,
+  },
+  strict: true,
+};
+
+const TODAS_LAS_REDES = REDES.map((r) => r.id);
+
+/** Las herramientas de cada agente: derivar todos (menos a sí mismo); ORION convoca equipos; el equipo de redes, ATHENA y EUNOMIA producen publicaciones. */
 function herramientasDe(id: string, conMedios: boolean): Anthropic.Beta.BetaTool[] {
   const lista = conMedios ? [...HERRAMIENTAS] : [];
+  // Fuera de la torre no hay videos: la producción pesada va por la sala de redes.
+  if (agenteRedes(id)) lista.splice(0, lista.length, ...lista.filter((h) => h.name !== "generar_video"));
   lista.push(derivarPara(id));
   if (id === "orion") lista.push(CONVOCAR);
+  const remoto = agenteRedes(id);
+  if (conMedios && (remoto || id === JEFA_REDES)) lista.push(crearPublicacionPara(remoto?.red ? [remoto.red] : TODAS_LAS_REDES));
+  if (id === JEFA_REDES || id === CM.id || id === ASISTENTE_BP.id) lista.push(ESCALAR);
   return lista;
 }
 
@@ -311,7 +446,7 @@ export async function POST(req: Request) {
     const aviso = AVISO_HERRAMIENTA[nombre] ?? "Trabajando…";
     escribir(aviso ? `\n\n${aviso}\n` : "\n\n");
     try {
-      const { marca, resultado } = await ejecutar({ name: nombre, input: entrada }, { escribir, consultar });
+      const { marca, resultado } = await ejecutar({ name: nombre, input: entrada }, { agente: agentId, escribir, consultar });
       if (marca) escribir(`${marca}\n\n`);
       return { ok: true, texto: resultado };
     } catch (error) {

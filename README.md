@@ -9,6 +9,8 @@ La oficina de agentes de IA de Pymia.Lat: una torre realista en Dubái (PYMIA.LA
 - Muestra la torre: tu oficina arriba y cinco plantas con los 23 agentes (DIANA, MINERVA y los 21 expertos), cada uno con su nombre y su área.
 - **Chat por agente:** Claude responde con el rol del agente. Tiene voz (ElevenLabs), dictado por micrófono, adjuntos de texto y atajos según sus habilidades.
 - **⚙ Ajustes:** llaves de Claude, ElevenLabs y Composio, cada una con su prueba. Se guardan en el servidor, en `.data/config.json`, fuera de git.
+- **🏠 Home office:** un community manager (HERMES) y seis especialistas en redes (LinkedIn, Instagram, TikTok, YouTube, Facebook, X) que reportan a ATHENA. Arman el plan semanal, escriben cada pieza con investigación y fuentes, pasan un chequeo de datos independiente y la rúbrica de HERMES antes de llegar al dueño. También redactan los newsletters de LinkedIn.
+- **📥 Bandeja:** lo que los agentes escalan al dueño (solo urgencias o temas relevantes).
 - **En vivo:** lee las sesiones de Claude Code y hace aparecer en el estudio a cada subagente mientras trabaja.
 
 ## Arrancar en local
@@ -56,6 +58,8 @@ src/app/
 │   ├── TowerCanvas.tsx   ← la torre y los personajes
 │   ├── ChatModal.tsx     ← el chat de cada agente
 │   ├── AjustesModal.tsx  ← las llaves de API y sus pruebas
+│   ├── HomeOffice.tsx    ← equipo de redes, plan, publicaciones, newsletters
+│   ├── Bandeja.tsx       ← lo que se escala al dueño
 │   ├── equipo.ts         ← quién es quién y dónde trabaja
 │   └── fichas.ts         ← rol, voz y habilidades de cada agente
 └── api/

@@ -22,6 +22,16 @@ import { TEAM, ZONES, type Tenant } from "./equipo";
 import { FICHAS } from "./fichas";
 import { ChatModal } from "./ChatModal";
 import { AjustesModal } from "./AjustesModal";
+import { HomeOffice } from "./HomeOffice";
+import { Bandeja } from "./Bandeja";
+import { agenteRedes } from "@/lib/redes-equipo";
+
+/** Alguien del home office como "inquilino" para el chat (no está en la torre). */
+function remotoComoTenant(id: string): Tenant | null {
+  const a = agenteRedes(id);
+  if (!a) return null;
+  return { id: a.id, name: a.nombre, status: a.cargo, area: "Home office", palette: 0, zone: "studio" };
+}
 
 // ─── Geometría de la torre ─────────────────────────────────────────────────────
 // public/pymia/torre-real.webp (1972×2630): seis plantas de 435 px, con la
@@ -201,7 +211,22 @@ export function TowerCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const liveRef = useRef(agents);
   liveRef.current = agents;
-  const [elegido, setElegido] = useState<{ agente: Tenant; avatar: string | null; abrirVoz?: boolean; borrador?: string } | null>(null);
+  const [elegido, setElegido] = useState<{ agente: Tenant; avatar: string | null; abrirVoz?: boolean; borrador?: string; remoto?: boolean } | null>(null);
+  const [homeOffice, setHomeOffice] = useState(false);
+  const [bandeja, setBandeja] = useState(false);
+  const [pendientes, setPendientes] = useState(0);
+
+  // Lo que espera en la bandeja: al entrar y cada minuto.
+  useEffect(() => {
+    const ver = () =>
+      fetch("/api/bandeja")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j: { items?: { resuelto?: string }[] } | null) => j && setPendientes((j.items ?? []).filter((x) => !x.resuelto).length))
+        .catch(() => {});
+    ver();
+    const t = setInterval(ver, 60_000);
+    return () => clearInterval(t);
+  }, []);
   const retratoRef = useRef<(t: Tenant) => string | null>(() => null);
   const llamarRef = useRef<(id: string, alLlegar: () => void) => void>(() => {});
   const volverRef = useRef<(id: string) => void>(() => {});
@@ -620,16 +645,31 @@ export function TowerCanvas() {
   // Un agente deriva el caso a otro: el primero vuelve a su piso, el otro sube
   // a tu oficina y su chat se abre con el caso listo para mandar.
   const derivar = (id: string, caso: string) => {
+    // Del home office: videollamada, sin ascensor.
+    const remoto = remotoComoTenant(id);
+    if (remoto) {
+      cerrarChat();
+      setHomeOffice(false);
+      setBandeja(false);
+      setElegido({ agente: remoto, avatar: agenteRedes(id)!.foto, borrador: caso || undefined, remoto: true });
+      return;
+    }
     const t = TEAM.find((x) => x.id === id);
     if (!t) return;
     cerrarChat();
-    llamarRef.current(id, () => setElegido({ agente: t, avatar: retratoRef.current(t), borrador: caso }));
+    setHomeOffice(false);
+    setBandeja(false);
+    llamarRef.current(id, () => setElegido({ agente: t, avatar: retratoRef.current(t), borrador: caso || undefined }));
   };
 
   return (
     <div ref={wrapRef} style={{ position: "fixed", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "#0b0814" }}>
       <canvas ref={canvasRef} style={{ display: "block" }} />
       <button className="ajustes__boton pixel-ui" onClick={() => setAjustes(true)}>⚙ AJUSTES</button>
+      <button className="ajustes__boton ho__boton pixel-ui" onClick={() => setHomeOffice(true)} title="Tu equipo de redes y EUNOMIA, que trabajan desde su casa">🏠 HOME OFFICE</button>
+      <button className={`ajustes__boton bandeja__boton pixel-ui${pendientes ? " bandeja__boton--hay" : ""}`} onClick={() => setBandeja(true)} title="Lo urgente o relevante que te escalan tus agentes">
+        📥 BANDEJA{pendientes ? ` (${pendientes})` : ""}
+      </button>
       <button
         className="ajustes__boton salir__boton pixel-ui"
         onClick={async () => {
@@ -646,10 +686,13 @@ export function TowerCanvas() {
           avatar={elegido.avatar}
           abrirVoz={elegido.abrirVoz}
           borrador={elegido.borrador}
+          remoto={elegido.remoto}
           onClose={cerrarChat}
           onDerivar={derivar}
         />
       )}
+      {homeOffice && <HomeOffice onClose={() => setHomeOffice(false)} onLlamar={(id) => derivar(id, "")} />}
+      {bandeja && <Bandeja onClose={() => setBandeja(false)} onCambio={setPendientes} onLlamar={(id) => derivar(id, "")} />}
       {ajustes && (
         <AjustesModal
           onClose={() => setAjustes(false)}

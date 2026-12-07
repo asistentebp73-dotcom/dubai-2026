@@ -10,6 +10,15 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { areaDe, TEAM, type Tenant } from "./equipo";
 import { FICHAS } from "./fichas";
 import { PanelVoz, useLlamada } from "./VozEnVivo";
+import { agenteRedes, ASISTENTE_BP, CM } from "@/lib/redes-equipo";
+
+/** Atajos de quienes trabajan en el home office. */
+function chipsRemoto(id: string): string[] {
+  if (id === ASISTENTE_BP.id)
+    return ["Te paso un tema de la consultora para que lo resuelvas", "¿Qué me escalarías y qué resolvés sola?", "Pedile al equipo de redes un post de Buenas Prácticas", "¿Qué experto de Pymia.Lat le sirve a la consultora?"];
+  if (id === CM.id) return ["¿Cómo viene la semana en redes?", "Proponeme el enfoque de esta semana", "¿Qué red está floja y por qué?", "Pedí una publicación puente entre PYMIA y Buenas Prácticas"];
+  return ["Proponeme 3 ideas para esta semana", "Producí una publicación sobre lo que está pasando", "¿Qué está funcionando hoy en tu red?", "Revisemos mi cuenta"];
+}
 
 interface Mensaje {
   role: "user" | "assistant";
@@ -77,10 +86,11 @@ function Contenido({ texto, onDerivar }: { texto: string; onDerivar?: (id: strin
     desde = i + m[0].length;
     if (destino) {
       const t = TEAM.find((x) => x.id === destino);
-      if (t)
+      const remoto = agenteRedes(destino);
+      if (t || remoto)
         partes.push(
           <button key={i} className="chat-2077__derivar" disabled={!onDerivar} onClick={() => onDerivar?.(destino, decodificar(caso))}>
-            🛗 Llamar a {t.name} a tu oficina
+            {remoto ? `📹 Videollamada con ${remoto.nombre}` : `🛗 Llamar a ${t!.name} a tu oficina`}
           </button>,
         );
       continue;
@@ -124,6 +134,7 @@ export function ChatModal({
   avatar,
   abrirVoz,
   borrador,
+  remoto,
   onClose,
   onDerivar,
 }: {
@@ -132,18 +143,27 @@ export function ChatModal({
   abrirVoz?: boolean;
   /** Texto con el que arranca la caja de mensaje (el caso que derivó otro agente). */
   borrador?: string;
+  /** Trabaja en el home office: videollamada, con su foto. */
+  remoto?: boolean;
   onClose: () => void;
   onDerivar?: (id: string, caso: string) => void;
 }) {
   const ficha = FICHAS[agente.id];
-  const rol = ficha?.rol ?? areaDe(agente);
+  const deCasa = remoto ? agenteRedes(agente.id) : undefined;
+  const rol = deCasa?.cargo ?? ficha?.rol ?? areaDe(agente);
   const habilidades = ficha?.habilidades ?? [];
   // Agentes del catálogo: el primer atajo es el problema que resuelven, en palabras del dueño.
-  const chips = [...(ficha?.problema ? [ficha.problema] : []), ...POR_HABILIDAD.filter(([h]) => habilidades.includes(h)).map(([, t]) => t), ...GENERICOS].slice(0, MAX_CHIPS);
+  const chips = deCasa
+    ? chipsRemoto(agente.id)
+    : [...(ficha?.problema ? [ficha.problema] : []), ...POR_HABILIDAD.filter(([h]) => habilidades.includes(h)).map(([, t]) => t), ...GENERICOS].slice(0, MAX_CHIPS);
 
   const saludo = useCallback(
-    (): Mensaje => ({ role: "assistant", content: `¡Hey! Soy ${agente.name}, ${rol}. Dime qué necesitas.`, at: Date.now() }),
-    [agente.name, rol],
+    (): Mensaje => ({
+      role: "assistant",
+      content: deCasa ? `¡Hola, Freddy! Acá ${agente.name}, desde casa. ${deCasa.que_hace} ¿En qué te ayudo?` : `¡Hey! Soy ${agente.name}, ${rol}. Dime qué necesitas.`,
+      at: Date.now(),
+    }),
+    [agente.name, rol, deCasa],
   );
 
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
@@ -352,7 +372,7 @@ export function ChatModal({
       <div className="chat-2077" role="dialog" aria-label={`Chat con ${agente.name}`}>
         <div className="chat-2077__hud">
           <span>
-            <b>▶ ENLACE</b> // {areaDe(agente).toUpperCase()} · MODELO: <b>{NOMBRE_MODELO[modelo] ?? (modelo || "—")}</b>
+            <b>{deCasa ? "📹 VIDEOLLAMADA" : "▶ ENLACE"}</b> // {deCasa ? "HOME OFFICE" : areaDe(agente).toUpperCase()} · MODELO: <b>{NOMBRE_MODELO[modelo] ?? (modelo || "—")}</b>
           </span>
           <span>
             HABILIDADES: <b>{habilidades.length}</b> · VOZ: <b>{enLlamada ? "EN VIVO" : vozOn ? "SÍ" : "NO"}</b>
@@ -361,7 +381,7 @@ export function ChatModal({
 
         <div className="chat-2077__header">
           <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
-            <div className="chat-2077__avatar">{avatar && <img src={avatar} alt="" />}</div>
+            <div className={`chat-2077__avatar${deCasa ? " chat-2077__avatar--foto" : ""}`}>{avatar && <img src={avatar} alt="" />}</div>
             <div style={{ minWidth: 0 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 <span className="chat-2077__name">{agente.name}</span>

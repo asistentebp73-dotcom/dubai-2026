@@ -1,0 +1,9 @@
+# HTTPS automático (Let's Encrypt) para el dominio de la oficina.
+{$DOMINIO} {
+	encode zstd gzip
+	reverse_proxy app:3000 {
+		header_up X-Real-IP {remote_host}
+		# Las publicaciones se producen "en vivo" (avisos de a uno): sin buffer.
+		flush_interval -1
+	}
+}

@@ -6,3 +6,6 @@ node_modules
 .data
 .env.local
 tsconfig.tsbuildinfo
+
+# Dominio del servidor (lo escribe deploy/subir.sh)
+deploy/.env

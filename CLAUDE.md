@@ -20,6 +20,7 @@ App Next.js que muestra la oficina de agentes de Pymia.Lat (torre PYMIA.LAT) en 
 - **Newsletters (`src/lib/newsletters.ts`):** los tres de LinkedIn, que redacta SOLÓN con el mismo chequeo y revisión; calendario de atrasos y copiado con formato (`markdown.ts`) para el editor de artículos.
 - **Buenas Prácticas como cliente:** EUNOMIA (`ASISTENTE_BP`) es la asistente personal de la consultora y el nexo con Pymia.Lat. Resuelve lo delegable y escala al dueño solo lo urgente o relevante con `escalar_al_dueno` (también ATHENA y HERMES) → `src/lib/bandeja.ts`, botón "📥 BANDEJA".
 - **Datos privados en `.data/` (fuera de git):** `marca.json` (persona, voz, pilares, cuentas), `newsletters-perfiles.json`, `redes.json`, `newsletters.json`, `bandeja.json`. Los datos de la marca personal van ahí, nunca en el código.
+- **Servidor (DigitalOcean):** `deploy/` tiene todo para publicar en oficina.pymia.lat con Docker y Caddy (HTTPS automático). Ver `deploy/LEEME.md`. En el servidor, los datos están en `/opt/pymia/datos` y la cuenta de Google en `/opt/pymia/secretos/vertex.json`.
 - **Seguridad del despliegue:**
   - `npm run dev` escucha solo en 127.0.0.1. Para probar desde el celular: `npm run dev -- -H 0.0.0.0`, y solo en una red de confianza.
   - Detrás de nginx, definí `DETRAS_DE_PROXY=1`. Sin eso, el freno a la fuerza bruta ignora `x-real-ip` / `x-forwarded-for`, que cualquiera puede inventar.

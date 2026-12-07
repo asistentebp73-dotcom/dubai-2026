@@ -1,0 +1,5 @@
+# Lo que corre en Linux (servidor y Docker) siempre con fin de línea LF.
+*.sh text eol=lf
+deploy/Caddyfile text eol=lf
+*.yml text eol=lf
+Dockerfile text eol=lf

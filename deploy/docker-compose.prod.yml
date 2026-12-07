@@ -9,6 +9,8 @@ services:
     restart: unless-stopped
     environment:
       - NODE_ENV=production
+      # Escuchar en todas las interfaces del contenedor (no solo en su nombre interno).
+      - HOSTNAME=0.0.0.0
       # Caddy pone la IP real del visitante: el freno a la fuerza bruta puede confiar en ella.
       - DETRAS_DE_PROXY=1
       - TZ=America/Argentina/Buenos_Aires

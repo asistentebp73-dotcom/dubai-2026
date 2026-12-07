@@ -3,17 +3,18 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev -H 127.0.0.1",
     "build": "next build",
     "start": "next start",
-    "clave": "node scripts/clave.mjs"
+    "clave": "node scripts/clave.mjs",
+    "postbuild": "node -e \"require('fs').rmSync('.next/standalone/.data',{recursive:true,force:true})\""
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",
     "@anthropic-ai/vertex-sdk": "^1.1.5",
     "@elevenlabs/client": "^1.39.0",
     "google-auth-library": "^10.9.1",
-    "next": "16.1.6",
+    "next": "^16.5.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

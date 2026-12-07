@@ -1,0 +1,10 @@
+# Nada privado ni pesado entra a la imagen de Docker.
+.data
+.env
+.env.*
+!.env.example
+.git
+.next
+node_modules
+tsconfig.tsbuildinfo
+*.log

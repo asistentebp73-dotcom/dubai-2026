@@ -1,3 +1,4 @@
+import fs from "fs";
 import { NextResponse } from "next/server";
 import { CEREBROS, estadoPublico, guardarConfig, guardarLimites, MODELOS, MODELOS_GEMINI, type Config, type Limites } from "@/lib/config";
 import { usoDeHoy } from "@/lib/uso";
@@ -25,6 +26,10 @@ export async function POST(req: Request) {
   }
   if (permitido.cerebro && !CEREBROS.includes(permitido.cerebro.trim())) {
     return NextResponse.json({ error: "Cerebro no válido" }, { status: 400 });
+  }
+  const archivo = permitido.vertexKeyFile?.trim();
+  if (archivo && (!/\.json$/i.test(archivo) || !fs.existsSync(archivo) || !fs.statSync(archivo).isFile())) {
+    return NextResponse.json({ error: "La cuenta de servicio tiene que ser un archivo .json que exista en el servidor." }, { status: 400 });
   }
   guardarConfig(permitido);
   if (body.limites && typeof body.limites === "object") guardarLimites(body.limites);

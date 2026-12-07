@@ -124,9 +124,12 @@ export function limpiarFallos(ip: string) {
 }
 
 export function ipDe(req: Request): string {
-  // Detrás de nginx/FastPanel: x-real-ip lo pone nginx, y en x-forwarded-for
-  // solo el último valor es de fiar (los anteriores los puede inventar quien
-  // hace la petición). En local no hay ninguno.
+  // Sin un proxy delante (nginx/FastPanel), cualquiera puede inventar estos
+  // encabezados y estrenar una "IP" en cada intento: se ignoran y todos los
+  // intentos cuentan juntos (5 cada 15 minutos en total). Detrás de nginx,
+  // poné DETRAS_DE_PROXY=1: x-real-ip lo pone nginx, y en x-forwarded-for
+  // solo el último valor es de fiar.
+  if (process.env.DETRAS_DE_PROXY !== "1") return "directo";
   const real = req.headers.get("x-real-ip")?.trim();
   if (real) return real;
   const cadena = req.headers.get("x-forwarded-for")?.split(",").map((s) => s.trim()).filter(Boolean);

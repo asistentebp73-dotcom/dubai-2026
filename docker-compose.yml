@@ -2,14 +2,20 @@ services:
   agentes-pymia:
     build: .
     ports:
-      - "3000:3000"
+      # Solo en esta máquina: el acceso de afuera entra por nginx (HTTPS).
+      - "127.0.0.1:3000:3000"
     environment:
+      # nginx pone la IP real del visitante; sin esto el freno a la fuerza bruta ignora esos encabezados.
+      - DETRAS_DE_PROXY=1
       # Path inside the container where Claude Code session files are read from.
       # Default: /dot-claude/projects/-root (Claude Code running from home directory ~/)
       # If you run Claude Code from a different directory, e.g. /home/user/myproject,
       # change this to: /dot-claude/projects/-home-user-myproject
       - CLAUDE_JSONL_DIR=/dot-claude/projects/-root
     volumes:
-      # Mount your ~/.claude directory read-only into the container
-      - ~/.claude:/dot-claude:ro
+      # Contraseña, llaves y datos de la oficina: viven fuera de la imagen.
+      - ./.data:/app/.data
+      # Solo la carpeta de sesiones que se muestra "en vivo", de solo lectura
+      # (no todo ~/.claude, que guarda todas tus conversaciones y ajustes).
+      - ~/.claude/projects:/dot-claude/projects:ro
     restart: unless-stopped

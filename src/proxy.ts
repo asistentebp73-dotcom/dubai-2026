@@ -13,7 +13,15 @@ export function proxy(req: NextRequest) {
   // Un POST (u otro cambio) solo vale si viene de la propia oficina.
   if (req.method !== "GET" && req.method !== "HEAD") {
     const origen = req.headers.get("origin");
-    if (origen && new URL(origen).host !== req.headers.get("host")) {
+    let host: string | null = null;
+    try {
+      host = origen ? new URL(origen).host : null;
+    } catch {} // "null" u otro origen que no es una URL: se rechaza
+    if (origen && host !== req.headers.get("host")) {
+      return NextResponse.json({ error: "Origen no permitido" }, { status: 403 });
+    }
+    // Sin Origin, el navegador igual avisa si la petición viene de otro sitio.
+    if (!origen && req.headers.get("sec-fetch-site") === "cross-site") {
       return NextResponse.json({ error: "Origen no permitido" }, { status: 403 });
     }
   }

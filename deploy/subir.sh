@@ -77,7 +77,7 @@ done
 if [ "$codigo" = 200 ]; then
   echo "✔ Oficina en línea: https://$DOMINIO/agentes-pymia"
   real="$(nslookup "$DOMINIO" 2>/dev/null | awk '/^Address/ {a=$2} END {print a}')"
-  [ "$real" != "$IP" ] && echo "⚠ El DNS de $DOMINIO todavía no apunta a $IP (ver deploy/LEEME.md, paso 2)."
+  if [ "$real" != "$IP" ]; then echo "⚠ El DNS de $DOMINIO todavía no apunta a $IP (ver deploy/LEEME.md, paso 2)."; fi
 else
   echo "✘ No respondió con HTTPS (código $codigo). Si el DNS de $DOMINIO todavía no apunta a $IP, Caddy no puede sacar el certificado:"
   echo "   revisá el paso 2 de deploy/LEEME.md y volvé a correr este script. Registros: ssh root@$IP 'cd /opt/pymia/app && docker compose -f deploy/docker-compose.prod.yml logs --tail 50'"

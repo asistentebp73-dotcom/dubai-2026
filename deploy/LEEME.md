@@ -1,6 +1,20 @@
 # Publicar la oficina en oficina.pymia.lat
 
-La oficina vive en un servidor de DigitalOcean, con HTTPS automático (Caddy + Let's Encrypt). pymia.lat sigue en Netlify, igual que hoy. Solo se agregan un registro DNS y un enlace.
+La oficina vive en un servidor de DigitalOcean (`pymia-oficina`, 134.209.170.79). pymia.lat sigue en Netlify, igual que hoy: solo se agregan un registro DNS y un enlace.
+
+**Cómo está armado el servidor:** aloja varias apps. Un **proxy central** (`/opt/proxy`, un único Caddy en los puertos 80 y 443) da el HTTPS de todos los dominios. Cada app se conecta a él por la red interna de Docker `web`, con un alias. La oficina es una de esas apps:
+
+| Pieza | Dónde |
+|---|---|
+| Código de la oficina | `/opt/pymia/app` (lo sube `subir.sh`) |
+| Datos (contraseña, llaves, publicaciones) | `/opt/pymia/datos` |
+| Cuenta de servicio de Google | `/opt/pymia/secretos/vertex.json` |
+| Sitio en el proxy | `/opt/proxy/sites/oficina.pymia.lat.caddy` → `pymia-app:3000` |
+| Guía del servidor (todas las apps) | `/opt/LEEME-SERVIDOR.md` |
+
+`deploy/Caddyfile` ya no se usa: queda como referencia.
+
+> **Estado al 11/12/2026:** los pasos 1 a 4 ya están hechos y la oficina está en línea en https://oficina.pymia.lat. En el día a día solo hacen falta el paso 5 (actualizar) y el 6 (copia de seguridad). Los pasos 1 a 4 sirven para rearmar todo en un servidor nuevo.
 
 Todos los comandos se escriben en **Git Bash**, dentro de la carpeta `dubai-2026`.
 
@@ -48,6 +62,14 @@ El script deja el servidor así:
 
 La primera vez, SSH pregunta si confiás en el servidor: respondé `yes`.
 
+Después hay que armar el **proxy central** en `/opt/proxy`:
+
+- La red de Docker `web`.
+- El `docker-compose.yml` de Caddy.
+- El comando `publicar-sitio`.
+
+Está todo descripto en `/opt/LEEME-SERVIDOR.md` del servidor actual. Antes de dar de baja ese servidor, copiá esa guía y los archivos de `/opt/proxy`.
+
 ## 4. Subir la oficina (la primera vez)
 
 ```bash
@@ -55,6 +77,12 @@ bash deploy/subir.sh IP --primera-vez
 ```
 
 Sube el código, tus datos (contraseña, llaves, publicaciones y newsletters) y la cuenta de servicio de Google. Esa cuenta va solo al servidor, nunca al repositorio. Después compila y arranca la oficina.
+
+En un servidor nuevo, hay que publicar el dominio en el proxy una sola vez:
+
+```bash
+ssh root@IP "publicar-sitio oficina.pymia.lat pymia-app:3000"
+```
 
 La primera compilación tarda unos 5 minutos. Al final muestra:
 
@@ -99,4 +127,5 @@ Sin la contraseña no se ve nada: quien entre ve solo la pantalla de acceso.
 | Ver qué pasa en el servidor | `ssh root@IP 'cd /opt/pymia/app && docker compose -f deploy/docker-compose.prod.yml logs --tail 80'` |
 | Reiniciar la oficina | `ssh root@IP 'cd /opt/pymia/app && docker compose -f deploy/docker-compose.prod.yml restart'` |
 | Cambiar la contraseña en el servidor | `ssh -t root@IP 'cd /opt/pymia/app && docker compose -f deploy/docker-compose.prod.yml exec app node scripts/clave.mjs'` |
-| No sale el certificado HTTPS | El DNS del paso 2 todavía no apunta a la IP. Esperá unos minutos y volvé a correr `subir.sh`. |
+| No sale el certificado HTTPS | El DNS del paso 2 todavía no apunta a la IP: esperá unos minutos. Los registros del proxy se ven con `ssh root@IP 'docker logs --tail 50 proxy'`. |
+| La oficina no aparece por internet | Revisá que el sitio esté publicado: `ssh root@IP 'publicar-sitio --lista'`. Tiene que figurar `oficina.pymia.lat`. |

@@ -1,3 +1,5 @@
+# YA NO SE USA: el servidor tiene un proxy central (/opt/proxy) y este sitio
+# vive en /opt/proxy/sites/oficina.pymia.lat.caddy. Se deja como referencia.
 # HTTPS automático (Let's Encrypt) para el dominio de la oficina.
 {$DOMINIO} {
 	encode zstd gzip

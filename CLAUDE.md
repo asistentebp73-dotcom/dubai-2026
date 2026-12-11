@@ -20,11 +20,11 @@ App Next.js que muestra la oficina de agentes de Pymia.Lat (torre PYMIA.LAT) en 
 - **Newsletters (`src/lib/newsletters.ts`):** los tres de LinkedIn, que redacta SOLÓN con el mismo chequeo y revisión; calendario de atrasos y copiado con formato (`markdown.ts`) para el editor de artículos.
 - **Buenas Prácticas como cliente:** EUNOMIA (`ASISTENTE_BP`) es la asistente personal de la consultora y el nexo con Pymia.Lat. Resuelve lo delegable y escala al dueño solo lo urgente o relevante con `escalar_al_dueno` (también ATHENA y HERMES) → `src/lib/bandeja.ts`, botón "📥 BANDEJA".
 - **Datos privados en `.data/` (fuera de git):** `marca.json` (persona, voz, pilares, cuentas), `newsletters-perfiles.json`, `redes.json`, `newsletters.json`, `bandeja.json`. Los datos de la marca personal van ahí, nunca en el código.
-- **Servidor (DigitalOcean):** `deploy/` tiene todo para publicar en oficina.pymia.lat con Docker y Caddy (HTTPS automático). Ver `deploy/LEEME.md`. En el servidor, los datos están en `/opt/pymia/datos` y la cuenta de Google en `/opt/pymia/secretos/vertex.json`.
+- **Servidor (DigitalOcean):** `deploy/` tiene todo para publicar en oficina.pymia.lat (134.209.170.79). El servidor aloja varias apps: el HTTPS lo da un proxy central (`/opt/proxy`, un Caddy único) que llega a la oficina por la red Docker externa `web` con el alias `pymia-app`. `deploy/docker-compose.prod.yml` no publica puertos; `deploy/Caddyfile` ya no se usa. Para actualizar: commit y `bash deploy/subir.sh 134.209.170.79`. Ver `deploy/LEEME.md` y, en el servidor, `/opt/LEEME-SERVIDOR.md`. En el servidor, los datos están en `/opt/pymia/datos` y la cuenta de Google en `/opt/pymia/secretos/vertex.json`.
 - **Seguridad del despliegue:**
   - `npm run dev` escucha solo en 127.0.0.1. Para probar desde el celular: `npm run dev -- -H 0.0.0.0`, y solo en una red de confianza.
   - Detrás de nginx, definí `DETRAS_DE_PROXY=1`. Sin eso, el freno a la fuerza bruta ignora `x-real-ip` / `x-forwarded-for`, que cualquiera puede inventar.
   - El paquete de producción nunca lleva `.data`: lo garantizan `outputFileTracingExcludes`, el script `postbuild` y `.dockerignore`.
-  - Docker corre como el usuario `node`, con `.data` montado como volumen y el puerto solo en 127.0.0.1.
+  - Docker corre como el usuario `node`, con `.data` montado como volumen. En el servidor no publica puertos: solo el proxy central llega a la app.
   - Los encabezados de seguridad están en `next.config.ts`.
   - Mantener Next.js al día: correr `npm audit --omit=dev` antes de cada despliegue.

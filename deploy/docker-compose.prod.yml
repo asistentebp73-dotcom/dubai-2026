@@ -1,8 +1,9 @@
-# La oficina en el servidor: la app (sin puertos hacia afuera) y Caddy
-# delante, que saca y renueva solo el certificado HTTPS del dominio.
+# La oficina en el servidor: solo la app, sin puertos hacia afuera.
+# El HTTPS lo pone el proxy central del servidor (/opt/proxy, un único Caddy
+# para todas las apps), que llega a la app por la red "web" con el nombre
+# pymia-app. El sitio está en /opt/proxy/sites/oficina.pymia.lat.caddy.
 #
 # En el servidor: cd /opt/pymia/app && docker compose -f deploy/docker-compose.prod.yml up -d --build
-# El dominio sale de deploy/.env (DOMINIO=oficina.pymia.lat), que escribe subir.sh.
 services:
   app:
     build: ..
@@ -21,24 +22,12 @@ services:
       - /opt/pymia/datos:/app/.data
       # La cuenta de servicio de Google Cloud (Vertex), de solo lectura.
       - /opt/pymia/secretos:/secretos:ro
-    # Sin "ports": solo Caddy llega a la app, por la red interna de Docker.
+    # Sin "ports": solo el proxy central llega a la app.
+    networks:
+      web:
+        aliases:
+          - pymia-app
 
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-    environment:
-      - DOMINIO=${DOMINIO:?Falta DOMINIO en deploy/.env}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_datos:/data
-      - caddy_config:/config
-    depends_on:
-      - app
-
-volumes:
-  caddy_datos:
-  caddy_config:
+networks:
+  web:
+    external: true

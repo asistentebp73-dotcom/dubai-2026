@@ -24,6 +24,7 @@ import { ChatModal } from "./ChatModal";
 import { AjustesModal } from "./AjustesModal";
 import { HomeOffice } from "./HomeOffice";
 import { Bandeja } from "./Bandeja";
+import { Directorio } from "./Directorio";
 import { agenteRedes } from "@/lib/redes-equipo";
 
 /** Alguien del home office como "inquilino" para el chat (no está en la torre). */
@@ -215,6 +216,19 @@ export function TowerCanvas() {
   const [homeOffice, setHomeOffice] = useState(false);
   const [bandeja, setBandeja] = useState(false);
   const [pendientes, setPendientes] = useState(0);
+  const [directorio, setDirectorio] = useState(false);
+
+  // Ctrl+K (o ⌘K) abre el directorio desde cualquier lado.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setDirectorio(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // Lo que espera en la bandeja: al entrar y cada minuto.
   useEffect(() => {
@@ -670,6 +684,9 @@ export function TowerCanvas() {
       <button className={`ajustes__boton bandeja__boton pixel-ui${pendientes ? " bandeja__boton--hay" : ""}`} onClick={() => setBandeja(true)} title="Lo urgente o relevante que te escalan tus agentes">
         📥 BANDEJA{pendientes ? ` (${pendientes})` : ""}
       </button>
+      <button className="ajustes__boton dir__boton pixel-ui" onClick={() => setDirectorio(true)} title="Buscá a un agente por su rol o por lo que te pasa (Ctrl+K)">
+        🔎 ¿A QUIÉN LLAMO?
+      </button>
       <button
         className="ajustes__boton salir__boton pixel-ui"
         onClick={async () => {
@@ -689,6 +706,15 @@ export function TowerCanvas() {
           remoto={elegido.remoto}
           onClose={cerrarChat}
           onDerivar={derivar}
+        />
+      )}
+      {directorio && (
+        <Directorio
+          onClose={() => setDirectorio(false)}
+          onLlamar={(id, caso) => {
+            setDirectorio(false);
+            derivar(id, caso);
+          }}
         />
       )}
       {homeOffice && <HomeOffice onClose={() => setHomeOffice(false)} onLlamar={(id) => derivar(id, "")} />}

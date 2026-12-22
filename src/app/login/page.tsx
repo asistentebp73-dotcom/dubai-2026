@@ -28,6 +28,9 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
             <p>Después recargá esta página.</p>
           </div>
         )}
+        <a className="login__visita" href="/visita">
+          ¿Venís a conocer la oficina? Visitala sin cuenta →
+        </a>
       </div>
     </main>
   );

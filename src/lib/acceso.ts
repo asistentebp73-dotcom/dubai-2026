@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
+import { miembro } from "@/lib/miembros";
 
 /**
  * Acceso a la oficina: una contraseña del dueño y una sesión firmada en una
@@ -70,16 +71,62 @@ export function crearSesion(): string | null {
   return `${vence}.${firmar(vence, a.secreto)}`;
 }
 
-export function sesionValida(valor: string | undefined): boolean {
-  if (!valor) return false;
+/**
+ * Sesión de un miembro: "m.usuario.vence.firma". La firma incluye la sal de su
+ * contraseña: cambiarla, o cambiar la del dueño, cierra sus sesiones.
+ */
+export function crearSesionMiembro(usuario: string): string | null {
   const a = leer();
-  if (!a) return false;
-  const [vence, firma] = valor.split(".");
-  if (!vence || !firma || !/^\d+$/.test(vence)) return false;
-  if (Number(vence) < Date.now() / 1000) return false;
-  const esperada = Buffer.from(firmar(vence, a.secreto));
-  const dada = Buffer.from(firma);
-  return esperada.length === dada.length && crypto.timingSafeEqual(esperada, dada);
+  const m = miembro(usuario);
+  if (!a || !m) return null;
+  const vence = String(Math.floor(Date.now() / 1000) + DURACION_S);
+  const datos = `m.${usuario}.${vence}`;
+  return `${datos}.${firmar(`${datos}.${m.sal}`, a.secreto)}`;
+}
+
+export type Quien = { rol: "dueno" } | { rol: "miembro"; usuario: string; nombre: string };
+
+function igual(a: string, b: string) {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+
+/** Quién tiene esta cookie de sesión: el dueño, un miembro activo o nadie. */
+export function quienEs(valor: string | undefined): Quien | null {
+  if (!valor) return null;
+  const a = leer();
+  if (!a) return null;
+  const partes = valor.split(".");
+  if (partes.length === 2) {
+    const [vence, firma] = partes;
+    if (!/^\d+$/.test(vence) || Number(vence) < Date.now() / 1000) return null;
+    return igual(firmar(vence, a.secreto), firma) ? { rol: "dueno" } : null;
+  }
+  if (partes.length === 4 && partes[0] === "m") {
+    const [, usuario, vence, firma] = partes;
+    if (!/^\d+$/.test(vence) || Number(vence) < Date.now() / 1000) return null;
+    const m = miembro(usuario);
+    if (!m || !m.activo) return null;
+    return igual(firmar(`m.${usuario}.${vence}.${m.sal}`, a.secreto), firma) ? { rol: "miembro", usuario, nombre: m.nombre } : null;
+  }
+  return null;
+}
+
+/** Solo la sesión del dueño. */
+export function sesionValida(valor: string | undefined): boolean {
+  return quienEs(valor)?.rol === "dueno";
+}
+
+/** Quién hace este pedido, leyendo la cookie de sesión. */
+export function quienPide(req: Request): Quien | null {
+  const cookie = req.headers.get("cookie") ?? "";
+  const valor = cookie
+    .split(";")
+    .map((c) => c.trim())
+    .find((c) => c.startsWith(`${COOKIE}=`))
+    ?.slice(COOKIE.length + 1);
+  return quienEs(valor ? decodeURIComponent(valor) : undefined);
 }
 
 // ─── Freno a la fuerza bruta ───────────────────────────────────────────────────

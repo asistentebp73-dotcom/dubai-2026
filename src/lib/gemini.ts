@@ -168,6 +168,8 @@ export async function conversarGemini(op: {
   mensajes: MensajeChat[];
   herramientas: Herramienta[];
   maxVueltas: number;
+  /** Tope de tokens de cada respuesta (por defecto, 16.000). */
+  maxSalida?: number;
   escribir: (t: string) => void;
   ejecutar: (nombre: string, entrada: Record<string, unknown>) => Promise<string>;
   signal?: AbortSignal;
@@ -179,7 +181,7 @@ export async function conversarGemini(op: {
     const r = await llamar(
       op.modelo,
       "streamGenerateContent?alt=sse",
-      { systemInstruction: { parts: [{ text: op.system }] }, contents, ...(tools ? { tools } : {}), generationConfig: { maxOutputTokens: MAX_SALIDA } },
+      { systemInstruction: { parts: [{ text: op.system }] }, contents, ...(tools ? { tools } : {}), generationConfig: { maxOutputTokens: op.maxSalida ?? MAX_SALIDA } },
       op.signal,
     );
     // El turno del modelo, tal cual llega (texto, llamadas y firmas).

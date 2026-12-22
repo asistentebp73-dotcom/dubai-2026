@@ -20,6 +20,20 @@ function chipsRemoto(id: string): string[] {
   return ["Proponeme 3 ideas para esta semana", "Producí una publicación sobre lo que está pasando", "¿Qué está funcionando hoy en tu red?", "Revisemos mi cuenta"];
 }
 
+export type ModoOficina = "dueno" | "miembro" | "visita";
+
+/** Lo que dicen DIANA y VENUS al recibir a una visita, y sus atajos. */
+const VISITA: Record<string, { saludo: string; chips: string[] }> = {
+  diana: {
+    saludo: "¡Hola! Soy DIANA, la recepcionista de PYMIA.LAT. Bienvenido a nuestras oficinas en Dubái 🏙️. En esta torre trabajan 21 expertos de inteligencia artificial que ayudan a pymes de Latinoamérica. ¿A qué se dedica tu empresa?",
+    chips: ["¿Qué hace Pymia.Lat?", "¿Qué experto me ayudaría a vender más?", "¿Cuánto cuesta?", "¿Cómo me hago miembro?"],
+  },
+  venus: {
+    saludo: "¡Hola! Soy VENUS, de ventas. Contame qué te gustaría resolver en tu empresa y te digo qué servicio te conviene, sin vueltas.",
+    chips: ["¿Qué servicio me conviene?", "¿Qué incluye el Diagnóstico Digital?", "Quiero que me contacten", "¿Cómo es la membresía?"],
+  },
+};
+
 interface Mensaje {
   role: "user" | "assistant";
   content: string;
@@ -62,7 +76,8 @@ const NOMBRE_MODELO: Record<string, string> = {
 // Marcas que manda el servidor dentro del texto:
 // - imágenes y videos que crean los agentes: [[imagen:url]] / [[video:url]];
 // - un caso derivado a otro agente: [[derivar:id|caso]] (caso con encodeURIComponent).
-const MARCA = /\[\[(?:(imagen|video):(\/api\/media\/[\w.-]+)|derivar:([a-z]+)\|([^\]]*))\]\]/g;
+// - en la visita, un lead registrado: [[lead]].
+const MARCA = /\[\[(?:(imagen|video):(\/api\/media\/[\w.-]+)|derivar:([a-z]+)\|([^\]]*)|(lead))\]\]/g;
 
 function sinMedios(texto: string) {
   return texto.replace(MARCA, "").trim();
@@ -76,17 +91,31 @@ function decodificar(s: string) {
   }
 }
 
-function Contenido({ texto, onDerivar }: { texto: string; onDerivar?: (id: string, caso: string) => void }) {
+function Contenido({ texto, onDerivar, modo }: { texto: string; onDerivar?: (id: string, caso: string) => void; modo: ModoOficina }) {
   const partes: ReactNode[] = [];
   let desde = 0;
   for (const m of texto.matchAll(MARCA)) {
     const i = m.index ?? 0;
     if (i > desde) partes.push(texto.slice(desde, i));
-    const [, tipo, url, destino, caso] = m;
+    const [, tipo, url, destino, caso, lead] = m;
     desde = i + m[0].length;
+    if (lead) {
+      if (modo === "visita") partes.push(<span key={i} className="chat-2077__lead">✅ Tus datos quedaron registrados: el equipo de Pymia.Lat te va a escribir.</span>);
+      continue;
+    }
+    if (modo === "visita" && !destino) continue; // en la visita no hay medios
     if (destino) {
       const t = TEAM.find((x) => x.id === destino);
-      const remoto = agenteRedes(destino);
+      const remoto = modo === "dueno" ? agenteRedes(destino) : undefined;
+      if (modo === "visita") {
+        if (t && VISITA[destino])
+          partes.push(
+            <button key={i} className="chat-2077__derivar" disabled={!onDerivar} onClick={() => onDerivar?.(destino, decodificar(caso))}>
+              💬 Seguir con {t.name}
+            </button>,
+          );
+        continue;
+      }
       if (t || remoto)
         partes.push(
           <button key={i} className="chat-2077__derivar" disabled={!onDerivar} onClick={() => onDerivar?.(destino, decodificar(caso))}>
@@ -113,8 +142,8 @@ function hora(ts: number) {
   return new Date(ts).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit", hour12: true }).toUpperCase();
 }
 
-function claveHistorial(id: string) {
-  return `pymia-chat:${id}`;
+function claveHistorial(id: string, modo: ModoOficina = "dueno") {
+  return modo === "dueno" ? `pymia-chat:${id}` : `pymia-${modo}:${id}`;
 }
 
 // Tipos mínimos del dictado del navegador (Chrome/Safari los exponen con prefijo).
@@ -135,9 +164,12 @@ export function ChatModal({
   abrirVoz,
   borrador,
   remoto,
+  modo = "dueno",
   onClose,
   onDerivar,
 }: {
+  /** Quién usa la oficina: el dueño, un miembro o una visita (solo DIANA y VENUS, sin voz ni medios). */
+  modo?: ModoOficina;
   agente: Tenant;
   avatar: string | null;
   abrirVoz?: boolean;
@@ -153,17 +185,23 @@ export function ChatModal({
   const rol = deCasa?.cargo ?? ficha?.rol ?? areaDe(agente);
   const habilidades = ficha?.habilidades ?? [];
   // Agentes del catálogo: el primer atajo es el problema que resuelven, en palabras del dueño.
-  const chips = deCasa
+  const visita = modo === "visita";
+  const dueno = modo === "dueno";
+  const chips = visita
+    ? (VISITA[agente.id]?.chips ?? [])
+    : deCasa
     ? chipsRemoto(agente.id)
     : [...(ficha?.problema ? [ficha.problema] : []), ...POR_HABILIDAD.filter(([h]) => habilidades.includes(h)).map(([, t]) => t), ...GENERICOS].slice(0, MAX_CHIPS);
 
   const saludo = useCallback(
     (): Mensaje => ({
       role: "assistant",
-      content: deCasa ? `¡Hola, Freddy! Acá ${agente.name}, desde casa. ${deCasa.que_hace} ¿En qué te ayudo?` : `¡Hey! Soy ${agente.name}, ${rol}. Dime qué necesitas.`,
+      content: visita
+        ? (VISITA[agente.id]?.saludo ?? `Hola, soy ${agente.name}.`)
+        : deCasa ? `¡Hola, Freddy! Acá ${agente.name}, desde casa. ${deCasa.que_hace} ¿En qué te ayudo?` : `¡Hey! Soy ${agente.name}, ${rol}. Dime qué necesitas.`,
       at: Date.now(),
     }),
-    [agente.name, rol, deCasa],
+    [agente.name, rol, deCasa, visita],
   );
 
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
@@ -177,6 +215,8 @@ export function ChatModal({
   const [panelVoz, setPanelVoz] = useState(Boolean(abrirVoz));
   const [agenteVoz, setAgenteVoz] = useState<{ id: string; nombre: string } | null>(null);
   const [vozLectura, setVozLectura] = useState("");
+  /** En la visita: cuántos mensajes le quedan hoy. */
+  const [restan, setRestan] = useState<number | null>(null);
 
   // Cada turno de la llamada en vivo queda escrito en el chat.
   const llamada = useLlamada(agente.id, (role, content) =>
@@ -194,11 +234,20 @@ export function ChatModal({
   // Historial guardado en este navegador.
   useEffect(() => {
     try {
-      const guardado = JSON.parse(localStorage.getItem(claveHistorial(agente.id)) ?? "null") as Mensaje[] | null;
+      const guardado = JSON.parse(localStorage.getItem(claveHistorial(agente.id, modo)) ?? "null") as Mensaje[] | null;
       setMensajes(guardado?.length ? guardado : [saludo()]);
     } catch {
       setMensajes([saludo()]);
     }
+    textareaRef.current?.focus();
+    if (visita) {
+      fetch("/api/visita/chat")
+        .then((r) => r.json())
+        .then((j: { restan?: number }) => setRestan(j.restan ?? null))
+        .catch(() => {});
+      return;
+    }
+    if (!dueno) return;
     fetch("/api/config")
       .then((r) => r.json())
       .then((c) => {
@@ -217,13 +266,12 @@ export function ChatModal({
             .catch(() => {});
       })
       .catch(() => {});
-    textareaRef.current?.focus();
-  }, [agente.id, saludo]);
+  }, [agente.id, saludo, visita, dueno, modo]);
 
   useEffect(() => {
-    if (mensajes.length) localStorage.setItem(claveHistorial(agente.id), JSON.stringify(mensajes.filter((m) => !m.error)));
+    if (mensajes.length) localStorage.setItem(claveHistorial(agente.id, modo), JSON.stringify(mensajes.filter((m) => !m.error)));
     streamRef.current?.scrollTo({ top: streamRef.current.scrollHeight });
-  }, [mensajes, agente.id]);
+  }, [mensajes, agente.id, modo]);
 
   // Esc cierra; al cerrar se corta todo lo que esté sonando o pensando.
   // onClose va por ref: la torre se repinta con cada evento en vivo y una
@@ -284,7 +332,7 @@ export function ChatModal({
       abortRef.current = ctrl;
       let acumulado = "";
       try {
-        const r = await fetch("/api/chat", {
+        const r = await fetch(visita ? "/api/visita/chat" : "/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ agentId: agente.id, messages: historia.map(({ role, content }) => ({ role, content })) }),
@@ -292,8 +340,10 @@ export function ChatModal({
         });
         if (!r.ok || !r.body) {
           const j = await r.json().catch(() => ({}));
+          if (r.status === 429 && visita) setRestan(0);
           throw new Error(j.error ?? `Error ${r.status}`);
         }
+        if (visita) setRestan((n) => (n === null ? n : Math.max(0, n - 1)));
         const lector = r.body.getReader();
         const dec = new TextDecoder();
         for (;;) {
@@ -313,7 +363,7 @@ export function ChatModal({
         abortRef.current = null;
       }
     },
-    [texto, adjunto, pensando, mensajes, agente.id, vozOn, hablar],
+    [texto, adjunto, pensando, mensajes, agente.id, vozOn, hablar, visita],
   );
 
   const purgar = () => {
@@ -371,12 +421,33 @@ export function ChatModal({
     <div className="modal-fondo pixel-ui" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="chat-2077" role="dialog" aria-label={`Chat con ${agente.name}`}>
         <div className="chat-2077__hud">
-          <span>
-            <b>{deCasa ? "📹 VIDEOLLAMADA" : "▶ ENLACE"}</b> // {deCasa ? "HOME OFFICE" : areaDe(agente).toUpperCase()} · MODELO: <b>{NOMBRE_MODELO[modelo] ?? (modelo || "—")}</b>
-          </span>
-          <span>
-            HABILIDADES: <b>{habilidades.length}</b> · VOZ: <b>{enLlamada ? "EN VIVO" : vozOn ? "SÍ" : "NO"}</b>
-          </span>
+          {visita ? (
+            <>
+              <span>
+                <b>▶ VISITA</b> // OFICINAS DE PYMIA.LAT EN DUBÁI
+              </span>
+              <span>{restan !== null && <>MENSAJES DE HOY: <b>{restan}</b></>}</span>
+            </>
+          ) : (
+            <>
+              <span>
+                <b>{deCasa ? "📹 VIDEOLLAMADA" : "▶ ENLACE"}</b> // {deCasa ? "HOME OFFICE" : areaDe(agente).toUpperCase()}
+                {dueno && (
+                  <>
+                    {" "}· MODELO: <b>{NOMBRE_MODELO[modelo] ?? (modelo || "—")}</b>
+                  </>
+                )}
+              </span>
+              <span>
+                HABILIDADES: <b>{habilidades.length}</b>
+                {dueno && (
+                  <>
+                    {" "}· VOZ: <b>{enLlamada ? "EN VIVO" : vozOn ? "SÍ" : "NO"}</b>
+                  </>
+                )}
+              </span>
+            </>
+          )}
         </div>
 
         <div className="chat-2077__header">
@@ -394,7 +465,7 @@ export function ChatModal({
             <div className={`chat-2077__pulse${pensando ? " chat-2077__pulse--vivo" : ""}`} aria-hidden>
               <span /><span /><span /><span /><span />
             </div>
-            {agenteVoz && (
+            {dueno && agenteVoz && (
               <button
                 className={`chat-2077__tool chat-2077__llamar${enLlamada ? " chat-2077__llamar--on" : ""}`}
                 disabled={llamada.estado === "conectando"}
@@ -404,19 +475,21 @@ export function ChatModal({
                 {llamada.estado === "conectando" ? "CONECTANDO…" : enLlamada ? "■ COLGAR" : "📞 LLAMAR"}
               </button>
             )}
-            <button
-              className={`chat-2077__tool${panelVoz ? " chat-2077__tool--on" : ""}`}
-              onClick={() => setPanelVoz((v) => !v)}
-              title="Configurar el agente de voz de ElevenLabs"
-            >
-              ⚙ VOZ
-            </button>
+            {dueno && (
+              <button
+                className={`chat-2077__tool${panelVoz ? " chat-2077__tool--on" : ""}`}
+                onClick={() => setPanelVoz((v) => !v)}
+                title="Configurar el agente de voz de ElevenLabs"
+              >
+                ⚙ VOZ
+              </button>
+            )}
             <button className="chat-2077__tool" onClick={purgar} title="Borrar la conversación">PURGAR</button>
             <button className="chat-2077__close" onClick={onClose} aria-label="Cerrar">✕</button>
           </div>
         </div>
 
-        {panelVoz && (
+        {dueno && panelVoz && (
           <PanelVoz
             agente={agente}
             rol={rol}
@@ -445,10 +518,10 @@ export function ChatModal({
             return (
               <div key={i} className={clase}>
                 <div className="chat-2077__meta">
-                  <b>{yo ? "TÚ" : agente.name.toUpperCase()}</b> · {hora(m.at)}{m.voz ? " · 📞 VOZ" : ""}
+                  <b>{yo ? (visita ? "VOS" : "TÚ") : agente.name.toUpperCase()}</b> · {hora(m.at)}{m.voz ? " · 📞 VOZ" : ""}
                 </div>
                 <div className="chat-2077__packet">
-                  <Contenido texto={m.content} onDerivar={pensando ? undefined : onDerivar} />
+                  <Contenido texto={m.content} onDerivar={pensando ? undefined : onDerivar} modo={modo} />
                   {escribiendo && <span className="chat-2077__cursor" />}
                 </div>
               </div>
@@ -473,6 +546,7 @@ export function ChatModal({
         <div className="chat-2077__input">
           <button className="chat-2077__modo chat-2077__modo--on" title="Chat de texto" onClick={() => textareaRef.current?.focus()}>💬</button>
           <button className={`chat-2077__modo${dictando ? " chat-2077__modo--rec" : ""}`} title="Dictar por voz" onClick={dictar}>🎤</button>
+          {dueno && (
           <button
             className={`chat-2077__modo${vozOn ? " chat-2077__modo--on" : ""}`}
             title={vozOn ? "Respuestas con voz: activado" : "Leer las respuestas en voz alta (ElevenLabs)"}
@@ -483,7 +557,8 @@ export function ChatModal({
           >
             🔊
           </button>
-          <button className="chat-2077__clip" title="Adjuntar un archivo de texto" onClick={() => fileRef.current?.click()}>📎</button>
+          )}
+          {!visita && <button className="chat-2077__clip" title="Adjuntar un archivo de texto" onClick={() => fileRef.current?.click()}>📎</button>}
           <input
             ref={fileRef}
             type="file"
@@ -499,7 +574,8 @@ export function ChatModal({
             ref={textareaRef}
             className="chat-2077__textarea"
             rows={1}
-            placeholder={`Escribe a ${agente.name} — Enter para enviar`}
+            placeholder={visita ? `Escribile a ${agente.name} — Enter para enviar` : `Escribe a ${agente.name} — Enter para enviar`}
+            maxLength={visita ? 1000 : undefined}
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
             onKeyDown={(e) => {
@@ -509,10 +585,19 @@ export function ChatModal({
               }
             }}
           />
-          <button className="chat-2077__send" disabled={pensando || (!texto.trim() && !adjunto)} onClick={() => void enviar()}>
+          <button className="chat-2077__send" disabled={pensando || (!texto.trim() && !adjunto) || restan === 0} onClick={() => void enviar()}>
             ENVIAR ↵
           </button>
         </div>
+        {visita && (
+          <div className="chat-2077__legal">
+            Si dejás tus datos, el equipo de Pymia.Lat los usa solo para contactarte (
+            <a href="https://pymia.lat/privacidad" target="_blank" rel="noreferrer">
+              privacidad
+            </a>
+            ). Para hablar con los 21 expertos hace falta ser miembro.
+          </div>
+        )}
       </div>
     </div>
   );

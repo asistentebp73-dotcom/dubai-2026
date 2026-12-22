@@ -48,11 +48,12 @@ const AgentDataContext = createContext<AgentDataContextValue>({
   agents: new Map(), connected: false, activeSessionId: null, dispatch: () => {},
 });
 
-export function AgentDataProvider({ children }: { children: React.ReactNode }) {
+export function AgentDataProvider({ children, vivo = true }: { children: React.ReactNode; vivo?: boolean }) {
   const [state, dispatch] = useReducer(reducer, { agents: new Map(), connected: false, activeSessionId: null });
   const esRef = useRef<EventSource | null>(null);
 
   useEffect(() => {
+    if (!vivo) return;
     const es = new EventSource("/api/agentes-pymia/agents-stream");
     esRef.current = es;
     es.onopen = () => dispatch({ type: "connected" });
@@ -65,7 +66,7 @@ export function AgentDataProvider({ children }: { children: React.ReactNode }) {
     es.addEventListener("agent_end", (e: MessageEvent) => dispatch({ type: "agent_end", agentId: (JSON.parse(e.data) as { agentId: string }).agentId }));
     es.addEventListener("session_change", (e: MessageEvent) => dispatch({ type: "session_change", sessionId: (JSON.parse(e.data) as { sessionId: string }).sessionId }));
     return () => es.close();
-  }, []);
+  }, [vivo]);
 
   return <AgentDataContext.Provider value={{ ...state, dispatch }}>{children}</AgentDataContext.Provider>;
 }

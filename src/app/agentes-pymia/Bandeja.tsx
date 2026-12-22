@@ -8,12 +8,15 @@
 import { useEffect, useRef, useState } from "react";
 import { agenteRedes } from "@/lib/redes-equipo";
 import { fechaCorta, pedir, type Escalado } from "./redes-cliente";
+import { Leads } from "./Leads";
 
-const NOMBRE: Record<string, string> = { athena: "ATHENA" };
+const NOMBRE: Record<string, string> = { athena: "ATHENA", diana: "DIANA", venus: "VENUS" };
 
 export function Bandeja({ onClose, onLlamar, onCambio }: { onClose: () => void; onLlamar: (id: string) => void; onCambio: (pendientes: number) => void }) {
   const [items, setItems] = useState<Escalado[] | null>(null);
   const [verResueltos, setVerResueltos] = useState(false);
+  const [pestana, setPestana] = useState<"bandeja" | "leads">("bandeja");
+  const [leadsNuevos, setLeadsNuevos] = useState<number | null>(null);
   const cambioRef = useRef(onCambio);
   cambioRef.current = onCambio;
 
@@ -24,6 +27,7 @@ export function Bandeja({ onClose, onLlamar, onCambio }: { onClose: () => void; 
 
   useEffect(() => {
     pedir<{ items: Escalado[] }>("/api/bandeja").then((r) => poner(r.items)).catch(() => setItems([]));
+    pedir<{ items: { estado: string }[] }>("/api/leads").then((r) => setLeadsNuevos(r.items.filter((x) => x.estado === "nuevo").length)).catch(() => {});
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -50,6 +54,18 @@ export function Bandeja({ onClose, onLlamar, onCambio }: { onClose: () => void; 
           <button className="chat-2077__close" onClick={onClose} aria-label="Cerrar">✕</button>
         </div>
         <div className="ajustes__lista">
+          <div className="tabs-bandeja">
+            <button className={pestana === "bandeja" ? "ajustes__primario" : "chat-2077__tool"} onClick={() => setPestana("bandeja")}>
+              📥 PENDIENTES
+            </button>
+            <button className={pestana === "leads" ? "ajustes__primario" : "chat-2077__tool"} onClick={() => setPestana("leads")}>
+              🧲 LEADS DE LA VISITA{leadsNuevos ? ` (${leadsNuevos})` : ""}
+            </button>
+          </div>
+          {pestana === "leads" ? (
+            <Leads onNuevos={setLeadsNuevos} />
+          ) : (
+          <>
           <label className="ho-linea ho-gris">
             <input type="checkbox" checked={verResueltos} onChange={(e) => setVerResueltos(e.target.checked)} /> Mostrar los resueltos
           </label>
@@ -58,7 +74,7 @@ export function Bandeja({ onClose, onLlamar, onCambio }: { onClose: () => void; 
             <div className="ho-vacio">
               Nada pendiente. 🎉
               <br />
-              <small>Cuando EUNOMIA, HERMES o ATHENA necesiten tu decisión, te lo dejan acá.</small>
+              <small>Cuando EUNOMIA, HERMES o ATHENA necesiten tu decisión, o DIANA y VENUS registren un lead, te lo dejan acá.</small>
             </div>
           )}
           {visibles.map((x) => {
@@ -93,6 +109,8 @@ export function Bandeja({ onClose, onLlamar, onCambio }: { onClose: () => void; 
               </div>
             );
           })}
+          </>
+          )}
         </div>
       </div>
     </div>

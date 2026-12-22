@@ -82,7 +82,7 @@ function parecida(t: string, w: string): number {
 }
 const coincide = (t: string, ws: string[]) => Math.max(0, ...ws.map((w) => parecida(t, w)));
 
-function fichas(): Ficha[] {
+function fichas(soloTorre = false): Ficha[] {
   const enTorre = new Set(TEAM.map((t) => t.id));
   const torre: Ficha[] = [...CATALOGO.puerta, ...CATALOGO.expertos]
     .filter((a) => enTorre.has(a.id))
@@ -107,8 +107,11 @@ function fichas(): Ficha[] {
     foto: a.foto,
     claves: palabras(CLAVES[a.id] ?? ""),
   }));
-  return [...torre, ...casa];
+  return soloTorre ? torre : [...torre, ...casa];
 }
+
+/** En la visita solo atienden estos dos; el resto es para miembros. */
+export const ATIENDEN_VISITA = ["diana", "venus"];
 
 /** Cuánto suma una palabra para este agente, por el mejor lugar donde aparece. */
 function valor(f: Ficha, t: string): number {
@@ -136,8 +139,18 @@ function puntuar(todas: Ficha[], terminos: string[]): Map<string, number> {
 
 const ORDEN_GRUPOS = ["Recepción", ...CATALOGO.areas.map((a) => a.nombre), "Redes sociales", "Buenas Prácticas"];
 
-export function Directorio({ onClose, onLlamar }: { onClose: () => void; onLlamar: (id: string, caso: string) => void }) {
-  const todas = useMemo(fichas, []);
+export function Directorio({
+  onClose,
+  onLlamar,
+  modo = "dueno",
+}: {
+  onClose: () => void;
+  onLlamar: (id: string, caso: string) => void;
+  /** Un miembro o una visita solo ven la torre; en la visita, solo DIANA y VENUS atienden. */
+  modo?: "dueno" | "miembro" | "visita";
+}) {
+  const visita = modo === "visita";
+  const todas = useMemo(() => fichas(modo !== "dueno"), [modo]);
   const [busca, setBusca] = useState("");
   const entrada = useRef<HTMLInputElement>(null);
 
@@ -194,7 +207,7 @@ export function Directorio({ onClose, onLlamar }: { onClose: () => void; onLlama
         </span>
         <span className="dir-ficha__que">{f.problema ? `«${f.problema}»` : f.que_hace}</span>
       </span>
-      <span className="dir-ficha__llamar">{f.donde === "Torre" ? "🛗 LLAMAR" : "📹 LLAMAR"}</span>
+      <span className="dir-ficha__llamar">{visita ? (ATIENDEN_VISITA.includes(f.id) ? "💬 HABLAR" : "🔒 MIEMBROS") : f.donde === "Torre" ? "🛗 LLAMAR" : "📹 LLAMAR"}</span>
     </button>
   );
 
@@ -205,12 +218,12 @@ export function Directorio({ onClose, onLlamar }: { onClose: () => void; onLlama
           <span>
             <b>▶ DIRECTORIO</b> // {todas.length} AGENTES
           </span>
-          <span>CTRL+K PARA ABRIRLO</span>
+          <span>{visita ? "LOS 21 EXPERTOS DE PYMIA.LAT" : "CTRL+K PARA ABRIRLO"}</span>
         </div>
         <div className="chat-2077__header">
           <div>
-            <div className="chat-2077__name">¿A quién llamo?</div>
-            <div className="chat-2077__role">Escribí el rol, el tema o directamente lo que te pasa.</div>
+            <div className="chat-2077__name">{visita ? "¿Quién hace qué?" : "¿A quién llamo?"}</div>
+            <div className="chat-2077__role">{visita ? "Escribí lo que le pasa a tu empresa y te mostramos qué experto lo resuelve." : "Escribí el rol, el tema o directamente lo que te pasa."}</div>
           </div>
           <button className="chat-2077__close" onClick={onClose} aria-label="Cerrar">✕</button>
         </div>
@@ -250,14 +263,14 @@ export function Directorio({ onClose, onLlamar }: { onClose: () => void; onLlama
                     🧩 Si toca varias áreas, hay un equipo armado para «{equipo.problema}»: lo coordina <b>{nombreDe(equipo.lider)}</b> con{" "}
                     {equipo.expertos.filter((x) => x !== equipo.lider).map(nombreDe).join(", ")}.
                   </span>
-                  <button className="chat-2077__tool" onClick={() => llamar(equipo.lider, `Necesito al equipo para «${equipo.problema}». ${caso}`.trim())}>
-                    🛗 LLAMAR A {nombreDe(equipo.lider)}
+                  <button className="chat-2077__tool" onClick={() => llamar(visita ? "diana" : equipo.lider, `Necesito al equipo para «${equipo.problema}». ${caso}`.trim())}>
+                    {visita ? "💬 CONSULTAR A DIANA" : `🛗 LLAMAR A ${nombreDe(equipo.lider)}`}
                   </button>
                 </div>
               )}
               <div className="dir-equipo">
                 <span>¿No es ninguno? DIANA, la recepcionista, entiende el caso y te deriva a quien corresponda.</span>
-                <button className="chat-2077__tool" onClick={() => llamar("diana", caso || busca.trim())}>🛗 PREGUNTARLE A DIANA</button>
+                <button className="chat-2077__tool" onClick={() => llamar("diana", caso || busca.trim())}>{visita ? "💬" : "🛗"} PREGUNTARLE A DIANA</button>
               </div>
             </>
           )}

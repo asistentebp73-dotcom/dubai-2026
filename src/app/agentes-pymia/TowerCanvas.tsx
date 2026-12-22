@@ -11,6 +11,10 @@
  * Al hacer clic en un agente, camina al ascensor, sube a tu oficina y ahí se
  * abre el chat; al cerrarlo, vuelve a su piso.
  *
+ * Tres modos (`modo`): el dueño ve todo; un miembro, la torre y el chat con
+ * los expertos; una visita (sin cuenta) recorre la torre y solo habla con DIANA
+ * y VENUS; el resto muestra su ficha «solo miembros».
+ *
  * Lo vivo: cada subagente que lanza la sesión de Claude Code aparece en el
  * estudio mientras trabaja, con lo que está haciendo en su etiqueta.
  */
@@ -18,13 +22,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useAgentData } from "./AgentDataContext";
 import type { MultiAgentState } from "./AgentDataContext";
-import { TEAM, ZONES, type Tenant } from "./equipo";
+import { areaDe, TEAM, ZONES, type Tenant } from "./equipo";
 import { FICHAS } from "./fichas";
-import { ChatModal } from "./ChatModal";
+import { ChatModal, type ModoOficina } from "./ChatModal";
 import { AjustesModal } from "./AjustesModal";
 import { HomeOffice } from "./HomeOffice";
 import { Bandeja } from "./Bandeja";
-import { Directorio } from "./Directorio";
+import { ATIENDEN_VISITA, Directorio } from "./Directorio";
+import { agenteCatalogo, nombreArea } from "@/lib/catalogo";
 import { agenteRedes } from "@/lib/redes-equipo";
 
 /** Alguien del home office como "inquilino" para el chat (no está en la torre). */
@@ -206,7 +211,72 @@ function hashId(id: string) {
   return h;
 }
 
-export function TowerCanvas() {
+/** La ficha de un experto en la visita: qué hace y que es solo para miembros. */
+function FichaMiembros({ t, onClose, onConsultar }: { t: Tenant; onClose: () => void; onConsultar: (caso: string) => void }) {
+  const a = agenteCatalogo(t.id);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="modal-fondo pixel-ui" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="visita-ficha" role="dialog" aria-label={`Ficha de ${t.name}`}>
+        <button className="chat-2077__close visita-ficha__cerrar" onClick={onClose} aria-label="Cerrar">✕</button>
+        <img src={`/pymia/gente/${t.id}.webp`} alt="" className="visita-ficha__foto" />
+        <div className="visita-ficha__texto">
+          <small>{a?.area ? nombreArea(a.area) : areaDe(t)}</small>
+          <h2>{t.name}</h2>
+          <p className="visita-ficha__cargo">{a?.cargo ?? areaDe(t)}</p>
+          {a?.problema && <p className="visita-ficha__problema">Resuelve: «{a.problema}»</p>}
+          {a?.que_hace && <p>{a.que_hace}</p>}
+          <p className="visita-ficha__candado">🔒 Hablar con {t.name} es solo para miembros de Pymia.Lat.</p>
+          <div className="visita-ficha__acciones">
+            <button className="visita__primario" onClick={() => onConsultar(a?.problema ? `Me interesa lo que hace ${t.name}: «${a.problema}» ¿Cómo me puede ayudar?` : `Me interesa lo que hace ${t.name}.`)}>
+              💬 Consultar a DIANA
+            </button>
+            <a className="visita__secundario" href="/login">Soy miembro · Entrar</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** La bienvenida de la visita, una vez por sesión del navegador. */
+function Bienvenida({ onHablar, onRecorrer }: { onHablar: () => void; onRecorrer: () => void }) {
+  return (
+    <div className="modal-fondo pixel-ui visita-bienvenida__fondo">
+      <div className="visita-bienvenida" role="dialog" aria-label="Bienvenida">
+        <p className="visita-bienvenida__sobre">PYMIA.LAT · DUBÁI</p>
+        <h1>Bienvenido a nuestras oficinas</h1>
+        <p>
+          En esta torre trabajan <b>21 expertos de inteligencia artificial</b>, cada uno a cargo de un problema de las pymes de Latinoamérica: ventas, costos, stock,
+          cobranzas, impuestos, marketing y más.
+        </p>
+        <p>Recorré los pisos y hacé clic en quien quieras conocer. DIANA, en recepción, te cuenta todo y te dice quién puede ayudarte.</p>
+        <div className="visita-ficha__acciones">
+          <button className="visita__primario" onClick={onHablar} autoFocus>
+            💬 Hablar con DIANA
+          </button>
+          <button className="visita__secundario" onClick={onRecorrer}>
+            Recorrer la torre
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function TowerCanvas({ modo = "dueno" }: { modo?: ModoOficina }) {
+  const visita = modo === "visita";
+  const dueno = modo === "dueno";
+  const modoRef = useRef(modo);
+  const [ficha, setFicha] = useState<Tenant | null>(null);
+  const [bienvenida, setBienvenida] = useState(false);
+  useEffect(() => {
+    if (visita && !sessionStorage.getItem("pymia-bienvenida")) setBienvenida(true);
+  }, [visita]);
   const { agents } = useAgentData();
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -230,8 +300,9 @@ export function TowerCanvas() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Lo que espera en la bandeja: al entrar y cada minuto.
+  // Lo que espera en la bandeja: al entrar y cada minuto (solo el dueño).
   useEffect(() => {
+    if (!dueno) return;
     const ver = () =>
       fetch("/api/bandeja")
         .then((r) => (r.ok ? r.json() : null))
@@ -240,7 +311,7 @@ export function TowerCanvas() {
     ver();
     const t = setInterval(ver, 60_000);
     return () => clearInterval(t);
-  }, []);
+  }, [dueno]);
   const retratoRef = useRef<(t: Tenant) => string | null>(() => null);
   const llamarRef = useRef<(id: string, alLlegar: () => void) => void>(() => {});
   const volverRef = useRef<(id: string) => void>(() => {});
@@ -423,6 +494,8 @@ export function TowerCanvas() {
     const onClick = (e: MouseEvent) => {
       const t = enPunto(e);
       if (!t) return;
+      // En la visita, solo DIANA y VENUS atienden: el resto muestra su ficha.
+      if (modoRef.current === "visita" && !ATIENDEN_VISITA.includes(t.id)) return setFicha(t);
       const a = actors.find((x) => x.t.id === t.id);
       if (!a) return setElegido({ agente: t, avatar: retrato(t) });
       llamar(a, () => setElegido({ agente: t, avatar: retrato(t) }));
@@ -586,7 +659,7 @@ export function TowerCanvas() {
             ctx.drawImage(im, cx - w / 2, top, w, sh);
           }
         }
-        const estado = a.viaje ? (a.viaje.ida ? (a.viaje.fase === "llego" ? "En tu oficina" : "Va a tu oficina") : "Vuelve a su piso") : null;
+        const estado = a.viaje ? (a.viaje.ida ? (a.viaje.fase === "llego" ? (modoRef.current === "visita" ? "Te atiende" : "En tu oficina") : modoRef.current === "visita" ? "Va a recibirte" : "Va a tu oficina") : "Vuelve a su piso") : null;
         labels.push([cx, top - sh * 0.02, a.t, estado]);
         if (clicable(a.t)) nuevos.push({ x: cx - w * 0.4, y: top, w: w * 0.8, h: sh, t: a.t });
       }
@@ -659,8 +732,13 @@ export function TowerCanvas() {
   // Un agente deriva el caso a otro: el primero vuelve a su piso, el otro sube
   // a tu oficina y su chat se abre con el caso listo para mandar.
   const derivar = (id: string, caso: string) => {
-    // Del home office: videollamada, sin ascensor.
-    const remoto = remotoComoTenant(id);
+    if (visita && !ATIENDEN_VISITA.includes(id)) {
+      const t = TEAM.find((x) => x.id === id);
+      if (t) setFicha(t);
+      return;
+    }
+    // Del home office: videollamada, sin ascensor (solo el dueño).
+    const remoto = dueno ? remotoComoTenant(id) : undefined;
     if (remoto) {
       cerrarChat();
       setHomeOffice(false);
@@ -679,6 +757,43 @@ export function TowerCanvas() {
   return (
     <div ref={wrapRef} style={{ position: "fixed", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "#0b0814" }}>
       <canvas ref={canvasRef} style={{ display: "block" }} />
+      {!dueno && (
+        <div className="barra-visita pixel-ui">
+          {visita ? (
+            <>
+              <a className="barra-visita__boton" href="https://pymia.lat" title="Volver a pymia.lat">
+                ← PYMIA.LAT
+              </a>
+              <button className="barra-visita__boton barra-visita__boton--clave" onClick={() => derivar("diana", "")}>
+                💬 RECEPCIÓN
+              </button>
+              <button className="barra-visita__boton" onClick={() => setDirectorio(true)} title="Buscá qué experto resuelve lo que le pasa a tu empresa">
+                🔎 ¿QUIÉN HACE QUÉ?
+              </button>
+            </>
+          ) : (
+            <button className="barra-visita__boton barra-visita__boton--clave" onClick={() => setDirectorio(true)} title="Buscá a un experto por su rol o por lo que te pasa (Ctrl+K)">
+              🔎 ¿A QUIÉN LLAMO?
+            </button>
+          )}
+        </div>
+      )}
+      {visita ? (
+        <a className="ajustes__boton salir__boton pixel-ui" href="/login">
+          MIEMBROS · ENTRAR
+        </a>
+      ) : !dueno ? (
+        <button
+          className="ajustes__boton salir__boton pixel-ui"
+          onClick={async () => {
+            await fetch("/api/login", { method: "DELETE" }).catch(() => {});
+            window.location.assign("/visita");
+          }}
+        >
+          SALIR
+        </button>
+      ) : null}
+      {dueno && (<>
       <button className="ajustes__boton pixel-ui" onClick={() => setAjustes(true)}>⚙ AJUSTES</button>
       <button className="ajustes__boton ho__boton pixel-ui" onClick={() => setHomeOffice(true)} title="Tu equipo de redes y EUNOMIA, que trabajan desde su casa">🏠 HOME OFFICE</button>
       <button className={`ajustes__boton bandeja__boton pixel-ui${pendientes ? " bandeja__boton--hay" : ""}`} onClick={() => setBandeja(true)} title="Lo urgente o relevante que te escalan tus agentes">
@@ -696,6 +811,7 @@ export function TowerCanvas() {
       >
         SALIR
       </button>
+      </>)}
       {elegido && (
         <ChatModal
           key={elegido.agente.id}
@@ -704,16 +820,41 @@ export function TowerCanvas() {
           abrirVoz={elegido.abrirVoz}
           borrador={elegido.borrador}
           remoto={elegido.remoto}
+          modo={modo}
           onClose={cerrarChat}
           onDerivar={derivar}
         />
       )}
       {directorio && (
         <Directorio
+          modo={modo}
           onClose={() => setDirectorio(false)}
           onLlamar={(id, caso) => {
             setDirectorio(false);
             derivar(id, caso);
+          }}
+        />
+      )}
+      {ficha && (
+        <FichaMiembros
+          t={ficha}
+          onClose={() => setFicha(null)}
+          onConsultar={(caso) => {
+            setFicha(null);
+            derivar("diana", caso);
+          }}
+        />
+      )}
+      {bienvenida && (
+        <Bienvenida
+          onHablar={() => {
+            sessionStorage.setItem("pymia-bienvenida", "1");
+            setBienvenida(false);
+            derivar("diana", "");
+          }}
+          onRecorrer={() => {
+            sessionStorage.setItem("pymia-bienvenida", "1");
+            setBienvenida(false);
           }}
         />
       )}

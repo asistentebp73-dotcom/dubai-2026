@@ -7,6 +7,8 @@ import { areaDe, buscarAgente } from "@/app/agentes-pymia/equipo";
 import { FICHAS } from "@/app/agentes-pymia/fichas";
 import { agenteCatalogo, CATALOGO, nombreArea } from "@/lib/catalogo";
 import { escalar } from "@/lib/bandeja";
+import { quienPide } from "@/lib/acceso";
+import { usarCupoMiembro } from "@/lib/cupos";
 import { textoMarca } from "@/lib/marca";
 import { producir } from "@/lib/redes";
 import { agenteRedes, ASISTENTE_BP, CM, EQUIPO_REDES, JEFA_REDES, REDES, redDe, REMOTOS, type RedId } from "@/lib/redes-equipo";
@@ -63,7 +65,7 @@ const EQUIPOS = CATALOGO.equipos
   .join("\n");
 
 /** Quién es el agente según el catálogo de Pymia.Lat, y cómo trabaja con el resto. */
-function presentacionCatalogo(id: string): string | null {
+function presentacionCatalogo(id: string, miembro = false): string | null {
   const a = agenteCatalogo(id);
   if (!a) return null;
   const base = `Eres ${a.nombre}, ${a.cargo} en PYMIA.LAT, la oficina de los 21 expertos de IA de Pymia.Lat, que ayuda a pymes de Latinoamérica.`;
@@ -75,7 +77,7 @@ function presentacionCatalogo(id: string): string | null {
     return [base, `Lo que haces: ${a.que_hace}`, "Haz preguntas cortas, de a una, para entender el problema. Cierra diciendo si lo resuelve un experto (cuál) o un equipo coordinado por ORION (quiénes y por qué), y usa derivar_a_experto: al experto, o a ORION si hace falta un equipo.", equipo, `Equipos ya armados para problemas complejos:\n${EQUIPOS}`].join("\n\n");
   }
   const partes = [base, `El problema de las pymes que resuelves: "${a.problema}" Lo que haces: ${a.que_hace}`];
-  if (id === JEFA_REDES) {
+  if (id === JEFA_REDES && !miembro) {
     partes.push(
       `Además diriges el equipo de redes del dueño, que trabaja home office: ${EQUIPO_REDES.map((x) => `${x.nombre} (${x.cargo})`).join(", ")}. ${CM.nombre} los coordina, revisa la calidad de cada publicación y te reporta. Para una publicación concreta usa crear_publicacion (la produce el especialista y la revisa ${CM.nombre}); para hablar con alguien del equipo, derivar_a_experto. Si algo necesita la decisión del dueño, escalar_al_dueno.`,
       textoMarca(),
@@ -128,8 +130,8 @@ function presentacionRemota(id: string): string | null {
     .join("\n\n");
 }
 
-function systemPrompt(id: string, conMedios: boolean): string | null {
-  const remota = presentacionRemota(id);
+function systemPrompt(id: string, conMedios: boolean, miembro: string | null): string | null {
+  const remota = miembro ? null : presentacionRemota(id);
   if (remota) {
     return [
       remota,
@@ -145,10 +147,14 @@ function systemPrompt(id: string, conMedios: boolean): string | null {
   const f = FICHAS[id];
   const habilidades = (f?.habilidades ?? []).map((h) => HABILIDAD[h]).filter(Boolean);
   return [
-    presentacionCatalogo(id) ?? `Eres ${t.name}, del área de ${areaDe(t)} en PYMIA.LAT, la agencia de inteligencia artificial de Pymia.Lat. Tu rol: ${f?.rol ?? areaDe(t)}.`,
+    presentacionCatalogo(id, Boolean(miembro)) ?? `Eres ${t.name}, del área de ${areaDe(t)} en PYMIA.LAT, la agencia de inteligencia artificial de Pymia.Lat. Tu rol: ${f?.rol ?? areaDe(t)}.`,
     habilidades.length ? `También te encargas de: ${habilidades.join(", ")}.` : "",
-    "Hablas con el equipo de la oficina por este chat. Responde siempre en español, en primera persona, con tono cercano y profesional, y sé breve: unas pocas frases o una lista corta, salvo que te pidan algo largo.",
-    conMedios
+    miembro
+      ? `Hablas con ${miembro}, miembro de Pymia.Lat: una pyme cliente que usa la oficina. No es el dueño de Pymia.Lat: no le cuentes nada interno de la empresa (otros clientes, cuentas, redes ni datos del dueño). Responde siempre en español, en primera persona, con tono cercano y profesional, y sé breve: unas pocas frases o una lista corta, salvo que te pidan algo largo.`
+      : "Hablas con el equipo de la oficina por este chat. Responde siempre en español, en primera persona, con tono cercano y profesional, y sé breve: unas pocas frases o una lista corta, salvo que te pidan algo largo.",
+    conMedios && miembro
+      ? "Puedes crear imágenes con generar_imagen cuando te pidan una imagen. Escribe el prompt en inglés, detallado, y sin pedir texto ni letras dentro de la imagen. Cuando termine, el chat ya la muestra: no repitas la dirección."
+      : conMedios
       ? "Puedes crear imágenes con generar_imagen y videos cortos con generar_video. Úsalas cuando te pidan una imagen o un video, o cuando la tarea claramente lo necesite. Un video tarda varios minutos y cuesta bastante más que una imagen: créalo solo si te lo piden. Escribe el prompt en inglés, detallado, y sin pedir texto ni letras dentro de la imagen. Cuando termine, el chat ya la muestra: no repitas la dirección."
       : "",
     `Fuera de ${conMedios ? "crear imágenes y videos" : "este chat"}, todavía no puedes ejecutar acciones en sistemas externos (enviar, publicar, llamar o consultar cuentas). Si te piden una, prepara todo lo que puedas (el texto, el plan, el borrador) y di con claridad qué paso falta para ejecutarla. No inventes resultados ni digas que hiciste algo que no hiciste.`,
@@ -162,15 +168,19 @@ const EXPERTOS = CATALOGO.expertos.map((e) => e.id).filter((x) => x !== "orion")
 const MIN_EQUIPO = 2;
 const MAX_EQUIPO = 5;
 
-/** derivar_a_experto para un agente: puede derivar a cualquiera menos a sí mismo. */
-const derivarPara = (id: string): Anthropic.Beta.BetaTool => ({
+/** derivar_a_experto para un agente: puede derivar a cualquiera menos a sí mismo (un miembro, solo dentro de la torre). */
+const derivarPara = (id: string, miembro = false): Anthropic.Beta.BetaTool => ({
   name: "derivar_a_experto",
   description:
     "Pasa el caso a otro agente de la oficina. El dueño ve un botón para llamarlo a su oficina, y su chat se abre con el resumen del caso listo para mandar. Úsalo cuando el problema es de otra área, o al cerrar un diagnóstico.",
   input_schema: {
     type: "object",
     properties: {
-      experto: { type: "string", enum: DESTINOS.filter((x) => x !== id), description: `Id del agente al que se deriva. Fuera de la torre: ${REMOTOS.map((x) => `${x.id} = ${x.nombre} (${x.cargo})`).join("; ")}.` },
+      experto: {
+        type: "string",
+        enum: DESTINOS.filter((x) => x !== id && !(miembro && agenteRedes(x))),
+        description: miembro ? "Id del agente al que se deriva." : `Id del agente al que se deriva. Fuera de la torre: ${REMOTOS.map((x) => `${x.id} = ${x.nombre} (${x.cargo})`).join("; ")}.`,
+      },
       caso: { type: "string", description: "Resumen del caso para ese agente, escrito como si lo dijera el dueño, en primera persona: qué le pasa a su pyme, lo que ya se sabe y qué necesita. Dos a cinco frases." },
     },
     required: ["experto", "caso"],
@@ -229,6 +239,8 @@ const HERRAMIENTAS: Anthropic.Beta.BetaTool[] = [
 interface Contexto {
   /** El agente que usa la herramienta. */
   agente: string;
+  /** Lo usa un miembro (no el dueño): sin home office ni videos. */
+  miembro: boolean;
   escribir: (t: string) => void;
   /** Pregunta a un experto con su propio rol y devuelve su respuesta. */
   consultar: (id: string, caso: string) => Promise<string>;
@@ -240,13 +252,14 @@ async function ejecutar(bloque: { name: string; input: unknown }, ctx: Contexto)
     const e = bloque.input as { experto?: string; caso?: string };
     const id = e.experto ?? "";
     const nombre = nombreDe(id);
-    if (!nombre || !DESTINOS.includes(id)) throw new Error("Ese agente no está en la oficina.");
+    if (!nombre || !DESTINOS.includes(id) || (ctx.miembro && agenteRedes(id))) throw new Error("Ese agente no está en la oficina.");
     const caso = (e.caso ?? "").trim().slice(0, 1500);
     return {
       marca: `[[derivar:${id}|${encodeURIComponent(caso)}]]`,
       resultado: `Listo: el dueño ve un botón para llamar a ${nombre} con el caso. No repitas el resumen; despídete en una frase.`,
     };
   }
+  if (ctx.miembro && ["crear_publicacion", "escalar_al_dueno", "generar_video"].includes(bloque.name)) throw new Error("Eso no está disponible para miembros.");
   if (bloque.name === "crear_publicacion") {
     const e = bloque.input as { red?: string; formato?: string; tema?: string; marca?: string };
     const red = redDe(e.red ?? "");
@@ -367,7 +380,8 @@ const ESCALAR: Anthropic.Beta.BetaTool = {
 const TODAS_LAS_REDES = REDES.map((r) => r.id);
 
 /** Las herramientas de cada agente: derivar todos (menos a sí mismo); ORION convoca equipos; el equipo de redes, ATHENA y EUNOMIA producen publicaciones. */
-function herramientasDe(id: string, conMedios: boolean): Anthropic.Beta.BetaTool[] {
+function herramientasDe(id: string, conMedios: boolean, miembro: boolean): Anthropic.Beta.BetaTool[] {
+  if (miembro) return [...(conMedios ? HERRAMIENTAS.filter((h) => h.name === "generar_imagen") : []), derivarPara(id, true), ...(id === "orion" ? [CONVOCAR] : [])];
   const lista = conMedios ? [...HERRAMIENTAS] : [];
   // Fuera de la torre no hay videos: la producción pesada va por la sala de redes.
   if (agenteRedes(id)) lista.splice(0, lista.length, ...lista.filter((h) => h.name !== "generar_video"));
@@ -385,9 +399,13 @@ function preguntaDeEquipo(caso: string) {
 }
 
 export async function POST(req: Request) {
+  const quien = quienPide(req);
+  if (!quien) return Response.json({ error: "Iniciá sesión" }, { status: 401 });
+  const miembro = quien.rol === "miembro" ? quien.nombre : null;
   const body = (await req.json()) as { agentId?: string; messages?: { role: string; content: string }[] };
   const c = leerConfig();
   const agentId = body.agentId ?? "";
+  if (miembro && !buscarAgente(agentId)) return Response.json({ error: "Ese agente no atiende a miembros." }, { status: 403 });
 
   // Elegir cerebro según Ajustes: Gemini o Claude en Vertex, o la llave de Claude.
   const vertex = cuentaVertex();
@@ -400,7 +418,7 @@ export async function POST(req: Request) {
   }
   const conMedios = Boolean(vertex);
 
-  const system = systemPrompt(agentId, conMedios);
+  const system = systemPrompt(agentId, conMedios, miembro);
   if (!system) return Response.json({ error: "Agente desconocido." }, { status: 400 });
 
   const conversacion: Anthropic.Beta.BetaMessageParam[] = (body.messages ?? [])
@@ -415,11 +433,15 @@ export async function POST(req: Request) {
 
   // Tope diario: si ya se llegó, el agente no piensa (y no se gasta nada).
   const tope = topeAlcanzado("mensajes");
-  if (tope) return Response.json({ error: tope }, { status: 429 });
+  if (tope) return Response.json({ error: miembro ? "La oficina llegó a su tope de hoy. Mañana vuelve a cero." : tope }, { status: 429 });
+  if (quien.rol === "miembro") {
+    const cupo = usarCupoMiembro(quien.usuario);
+    if (cupo) return Response.json({ error: cupo }, { status: 429 });
+  }
   sumarUso("mensajes");
 
   const modelo = usarGemini ? c.geminiModel || GEMINI_POR_DEFECTO : c.anthropicModel || MODELO_POR_DEFECTO;
-  const herramientas = herramientasDe(agentId, conMedios);
+  const herramientas = herramientasDe(agentId, conMedios, Boolean(miembro));
 
   // Un experto convocado por ORION: su rol, una sola respuesta breve, sin herramientas.
   // Cada uno cuenta como un mensaje para el tope diario.
@@ -446,7 +468,7 @@ export async function POST(req: Request) {
     const aviso = AVISO_HERRAMIENTA[nombre] ?? "Trabajando…";
     escribir(aviso ? `\n\n${aviso}\n` : "\n\n");
     try {
-      const { marca, resultado } = await ejecutar({ name: nombre, input: entrada }, { agente: agentId, escribir, consultar });
+      const { marca, resultado } = await ejecutar({ name: nombre, input: entrada }, { agente: agentId, miembro: Boolean(miembro), escribir, consultar });
       if (marca) escribir(`${marca}\n\n`);
       return { ok: true, texto: resultado };
     } catch (error) {

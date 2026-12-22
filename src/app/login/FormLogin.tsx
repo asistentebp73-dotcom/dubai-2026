@@ -4,6 +4,7 @@ import { useState } from "react";
 
 export function FormLogin({ destino }: { destino: string }) {
   const [clave, setClave] = useState("");
+  const [usuario, setUsuario] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [ver, setVer] = useState(false);
@@ -17,7 +18,7 @@ export function FormLogin({ destino }: { destino: string }) {
       const r = await fetch("/api/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ clave }),
+        body: JSON.stringify({ clave, usuario: usuario.trim() || undefined }),
       });
       if (r.ok) {
         window.location.assign(destino);
@@ -34,13 +35,18 @@ export function FormLogin({ destino }: { destino: string }) {
 
   return (
     <form className="login__form" onSubmit={entrar}>
+      <label htmlFor="usuario">
+        Usuario <small>(solo miembros; el dueño lo deja vacío)</small>
+      </label>
+      <div className="login__campo">
+        <input id="usuario" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} value={usuario} onChange={(e) => setUsuario(e.target.value)} />
+      </div>
       <label htmlFor="clave">Contraseña</label>
       <div className="login__campo">
         <input
           id="clave"
           type={ver ? "text" : "password"}
           autoComplete="current-password"
-          autoFocus
           value={clave}
           onChange={(e) => setClave(e.target.value)}
           aria-invalid={error ? true : undefined}

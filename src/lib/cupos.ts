@@ -22,6 +22,10 @@ export const MIEMBRO_POR_DIA = 30;
 export const MIEMBROS_POR_DIA = 150;
 export const MIEMBRO_IMAGENES = 3;
 export const MIEMBROS_IMAGENES = 10;
+/** Voz (Gemini TTS): respuestas de la visita leídas por día entre todas; tramos (~1 oración) por miembro y entre todos. */
+export const VOZ_VISITA_POR_DIA = 100;
+export const VOZ_MIEMBRO_POR_DIA = 100;
+export const VOZ_MIEMBROS_POR_DIA = 400;
 
 interface Cupos {
   fecha: string;
@@ -35,6 +39,9 @@ interface Cupos {
   porMiembro: Record<string, number>;
   imagenesMiembros: number;
   imagenesPorMiembro: Record<string, number>;
+  vozVisitas: number;
+  vozMiembros: number;
+  vozPorMiembro: Record<string, number>;
 }
 
 const FILE = path.join(process.cwd(), ".data", "cupos.json");
@@ -46,7 +53,7 @@ function hoy(): string {
 const horaActual = () => `${hoy()}T${String(new Date().getHours()).padStart(2, "0")}`;
 
 function vacio(): Cupos {
-  return { fecha: hoy(), visitas: 0, hora: horaActual(), visitasHora: 0, porVisitante: {}, porIp: {}, leadsPorIp: {}, miembros: 0, porMiembro: {}, imagenesMiembros: 0, imagenesPorMiembro: {} };
+  return { fecha: hoy(), visitas: 0, hora: horaActual(), visitasHora: 0, porVisitante: {}, porIp: {}, leadsPorIp: {}, miembros: 0, porMiembro: {}, imagenesMiembros: 0, imagenesPorMiembro: {}, vozVisitas: 0, vozMiembros: 0, vozPorMiembro: {} };
 }
 
 function leer(): Cupos {
@@ -74,10 +81,10 @@ const ipHash = (ip: string, fecha: string) => crypto.createHmac("sha256", secret
 export function usarCupoVisita(visitante: string, ip: string): string | null {
   const c = leer();
   const h = ipHash(ip, c.fecha);
-  if (c.visitas >= VISITA_POR_DIA) return "Hoy la recepción ya atendió a muchas visitas. Dejanos tu consulta en pymia.lat y te respondemos.";
-  if (c.visitasHora >= VISITA_POR_HORA) return "La recepción está con mucha gente en este momento. Probá de nuevo en un rato o escribinos desde pymia.lat.";
+  if (c.visitas >= VISITA_POR_DIA) return "La torre ya recibió todas las visitas de hoy: el equipo está concentrado en sus clientes. Dejanos tu consulta en pymia.lat y te respondemos.";
+  if (c.visitasHora >= VISITA_POR_HORA) return "Ahora hay muchas visitas en recepción y el equipo necesita concentrarse. Probá de nuevo en un rato o escribinos desde pymia.lat.";
   if ((c.porVisitante[visitante] ?? 0) >= VISITA_POR_PERSONA || (c.porIp[h] ?? 0) >= VISITA_POR_IP)
-    return "Llegaste al límite de mensajes de la visita de hoy. Para seguir, escribinos desde pymia.lat o volvé mañana.";
+    return "Completaste tu visita de hoy: las visitas tienen cupo diario para que nuestros expertos no pierdan la concentración con sus clientes. Volvé mañana o escribinos desde pymia.lat.";
   c.visitas += 1;
   c.visitasHora += 1;
   c.porVisitante[visitante] = (c.porVisitante[visitante] ?? 0) + 1;
@@ -119,6 +126,26 @@ export function usarImagenMiembro(usuario: string): string | null {
   if (c.imagenesMiembros >= MIEMBROS_IMAGENES) return "La oficina llegó a su tope de imágenes de hoy para miembros. Mañana vuelve a cero.";
   c.imagenesPorMiembro[usuario] = (c.imagenesPorMiembro[usuario] ?? 0) + 1;
   c.imagenesMiembros += 1;
+  guardar(c);
+  return null;
+}
+
+/** Una respuesta de la visita leída en voz alta (se cuenta al pedir su primer tramo). */
+export function usarVozVisita(): string | null {
+  const c = leer();
+  if (c.vozVisitas >= VOZ_VISITA_POR_DIA) return "Por hoy la recepción responde solo por escrito, para no distraer al equipo.";
+  c.vozVisitas += 1;
+  guardar(c);
+  return null;
+}
+
+/** Un tramo leído en voz alta para un miembro (una respuesta usa de 1 a 8). */
+export function usarVozMiembro(usuario: string): string | null {
+  const c = leer();
+  if ((c.vozPorMiembro[usuario] ?? 0) >= VOZ_MIEMBRO_POR_DIA) return `Llegaste a tus ${VOZ_MIEMBRO_POR_DIA} tramos de voz de hoy. Mañana vuelve a cero.`;
+  if (c.vozMiembros >= VOZ_MIEMBROS_POR_DIA) return "La oficina llegó a su tope de voz de hoy para miembros. Mañana vuelve a cero.";
+  c.vozPorMiembro[usuario] = (c.vozPorMiembro[usuario] ?? 0) + 1;
+  c.vozMiembros += 1;
   guardar(c);
   return null;
 }

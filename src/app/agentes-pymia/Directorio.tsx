@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CATALOGO, nombreArea } from "@/lib/catalogo";
 import { ASISTENTE_BP, EQUIPO_REDES } from "@/lib/redes-equipo";
 import { TEAM } from "./equipo";
+import { Icono } from "./ChatModal";
 
 interface Ficha {
   id: string;
@@ -197,35 +198,31 @@ export function Directorio({
   const llamar = (id: string, texto = caso) => onLlamar(id, texto);
   const nombreDe = (id: string) => todas.find((f) => f.id === id)?.nombre ?? id.toUpperCase();
 
-  const Tarjeta = ({ f, destacada }: { f: Ficha; destacada?: boolean }) => (
-    <button className={`dir-ficha${destacada ? " dir-ficha--mejor" : ""}`} onClick={() => llamar(f.id)} title={`Llamar a ${f.nombre}`}>
-      <img src={f.foto} alt="" className={f.donde === "Torre" ? "dir-ficha__foto dir-ficha__foto--cuerpo" : "dir-ficha__foto"} />
-      <span className="dir-ficha__info">
-        <span className="dir-ficha__cargo">{f.cargo}</span>
-        <span className="dir-ficha__nombre">
-          {f.nombre} <small>· {f.donde === "Torre" ? `torre, ${f.grupo}` : "home office"}</small>
+  const Tarjeta = ({ f, destacada }: { f: Ficha; destacada?: boolean }) => {
+    const atiende = !visita || ATIENDEN_VISITA.includes(f.id);
+    return (
+      <button className={`dir-ficha${destacada ? " dir-ficha--mejor" : ""}`} onClick={() => llamar(f.id)} title={atiende ? `Hablar con ${f.nombre}` : `Ver a ${f.nombre}`}>
+        <img src={f.foto} alt="" className={f.donde === "Torre" ? "dir-ficha__foto dir-ficha__foto--cuerpo" : "dir-ficha__foto"} />
+        <span className="dir-ficha__info">
+          <span className="dir-ficha__nombre">{f.nombre}</span>
+          <span className="dir-ficha__cargo">{f.cargo}{f.donde === "Torre" ? "" : " · home office"}</span>
+          <span className="dir-ficha__que">{f.problema ? `«${f.problema}»` : f.que_hace}</span>
         </span>
-        <span className="dir-ficha__que">{f.problema ? `«${f.problema}»` : f.que_hace}</span>
-      </span>
-      <span className="dir-ficha__llamar">{visita ? (ATIENDEN_VISITA.includes(f.id) ? "💬 HABLAR" : "🔒 MIEMBROS") : f.donde === "Torre" ? "🛗 LLAMAR" : "📹 LLAMAR"}</span>
-    </button>
-  );
+        <span className={`dir-ficha__llamar${atiende ? " dir-ficha__llamar--si" : ""}`}>{visita ? (atiende ? "Hablar" : "Solo miembros") : f.donde === "Torre" ? "Llamar" : "Videollamada"}</span>
+      </button>
+    );
+  };
 
   return (
     <div className="modal-fondo pixel-ui" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="chat-2077 dir" role="dialog" aria-label="¿A quién llamo?">
-        <div className="chat-2077__hud">
-          <span>
-            <b>▶ DIRECTORIO</b> // {todas.length} AGENTES
-          </span>
-          <span>{visita ? "LOS 21 EXPERTOS DE PYMIA.LAT" : "CTRL+K PARA ABRIRLO"}</span>
-        </div>
-        <div className="chat-2077__header">
+        <div className="chat-2077__header dir-cabeza">
           <div>
-            <div className="chat-2077__name">{visita ? "¿Quién hace qué?" : "¿A quién llamo?"}</div>
+            <p className="chat-2077__kicker">{visita ? `Nuestro equipo · ${todas.length} agentes` : `Directorio · ${todas.length} agentes · Ctrl+K`}</p>
+            <h2 className="dir-titulo">{visita ? <>¿Quién hace <em>qué</em>?</> : <>¿A quién <em>llamo</em>?</>}</h2>
             <div className="chat-2077__role">{visita ? "Escribí lo que le pasa a tu empresa y te mostramos qué experto lo resuelve." : "Escribí el rol, el tema o directamente lo que te pasa."}</div>
           </div>
-          <button className="chat-2077__close" onClick={onClose} aria-label="Cerrar">✕</button>
+          <button className="chat-2077__close" onClick={onClose} aria-label="Cerrar"><Icono n="cerrar" /></button>
         </div>
         <div className="dir-busca">
           <input
@@ -240,7 +237,7 @@ export function Directorio({
           />
           {busca && (
             <button className="chat-2077__tool" onClick={() => { setBusca(""); entrada.current?.focus(); }}>
-              BORRAR
+              Borrar
             </button>
           )}
         </div>
@@ -260,17 +257,17 @@ export function Directorio({
               {equipo && (
                 <div className="dir-equipo">
                   <span>
-                    🧩 Si toca varias áreas, hay un equipo armado para «{equipo.problema}»: lo coordina <b>{nombreDe(equipo.lider)}</b> con{" "}
+                    Si toca varias áreas, hay un equipo armado para «{equipo.problema}»: lo coordina <b>{nombreDe(equipo.lider)}</b> con{" "}
                     {equipo.expertos.filter((x) => x !== equipo.lider).map(nombreDe).join(", ")}.
                   </span>
                   <button className="chat-2077__tool" onClick={() => llamar(visita ? "diana" : equipo.lider, `Necesito al equipo para «${equipo.problema}». ${caso}`.trim())}>
-                    {visita ? "💬 CONSULTAR A DIANA" : `🛗 LLAMAR A ${nombreDe(equipo.lider)}`}
+                    {visita ? "Consultar a DIANA" : `Llamar a ${nombreDe(equipo.lider)}`}
                   </button>
                 </div>
               )}
               <div className="dir-equipo">
                 <span>¿No es ninguno? DIANA, la recepcionista, entiende el caso y te deriva a quien corresponda.</span>
-                <button className="chat-2077__tool" onClick={() => llamar("diana", caso || busca.trim())}>{visita ? "💬" : "🛗"} PREGUNTARLE A DIANA</button>
+                <button className="chat-2077__tool" onClick={() => llamar("diana", caso || busca.trim())}>Preguntarle a DIANA</button>
               </div>
             </>
           )}
@@ -281,11 +278,13 @@ export function Directorio({
               return (
                 <div key={g}>
                   <div className="dir-grupo">
-                    {g} <small>· {del[0].donde === "Torre" ? "en la torre" : "home office"}</small>
+                    {g} <small>{del[0].donde === "Torre" ? "en la torre" : "home office"} · {del.length}</small>
                   </div>
-                  {del.map((f) => (
-                    <Tarjeta key={f.id} f={f} />
-                  ))}
+                  <div className="dir-rejilla">
+                    {del.map((f) => (
+                      <Tarjeta key={f.id} f={f} />
+                    ))}
+                  </div>
                 </div>
               );
             })}

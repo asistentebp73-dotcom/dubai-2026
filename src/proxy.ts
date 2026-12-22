@@ -13,7 +13,7 @@ import { COOKIE, quienEs } from "@/lib/acceso";
 const ABIERTO = ["/login", "/api/login", "/visita", "/favicon.ico"];
 const ABIERTO_PREFIJO = ["/api/visita/", "/pymia/", "/fonts/"];
 /** Lo que puede usar un miembro, además de lo abierto. */
-const MIEMBRO = ["/agentes-pymia", "/api/chat"];
+const MIEMBRO = ["/agentes-pymia", "/api/chat", "/api/voz"];
 const MIEMBRO_PREFIJO = ["/api/media/"];
 
 export function proxy(req: NextRequest) {

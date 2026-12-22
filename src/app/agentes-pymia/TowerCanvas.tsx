@@ -24,13 +24,14 @@ import { useAgentData } from "./AgentDataContext";
 import type { MultiAgentState } from "./AgentDataContext";
 import { areaDe, TEAM, ZONES, type Tenant } from "./equipo";
 import { FICHAS } from "./fichas";
-import { ChatModal, type ModoOficina } from "./ChatModal";
+import { ChatModal, Icono, type ModoOficina } from "./ChatModal";
 import { AjustesModal } from "./AjustesModal";
 import { HomeOffice } from "./HomeOffice";
 import { Bandeja } from "./Bandeja";
 import { ATIENDEN_VISITA, Directorio } from "./Directorio";
 import { agenteCatalogo, nombreArea } from "@/lib/catalogo";
 import { agenteRedes } from "@/lib/redes-equipo";
+import { sans } from "../fuentes";
 
 /** Alguien del home office como "inquilino" para el chat (no está en la torre). */
 function remotoComoTenant(id: string): Tenant | null {
@@ -82,7 +83,7 @@ const LABEL_BORDER = "rgba(0, 229, 209, 0.55)";
 const LABEL_NAME = "#e8f4ff";
 const LABEL_TEXT = "#8fb3cf";
 const LABEL_FONT = 0.062; // en fracción del alto de una planta
-const FONT_FAMILY = "'Segoe UI', 'Helvetica Neue', Arial, sans-serif";
+const FONT_FAMILY = `${sans.style.fontFamily}, 'Segoe UI', Arial, sans-serif`;
 
 // ─── Marca: el logo de Pymia (PYM claro, IA turquesa, sobre azul noche) ────────
 const LOGO = { fondo: "#071828", pym: "#e8f4ff", ia: "#00e5d1", lema: "#8fb3cf" };
@@ -222,7 +223,7 @@ function FichaMiembros({ t, onClose, onConsultar }: { t: Tenant; onClose: () => 
   return (
     <div className="modal-fondo pixel-ui" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="visita-ficha" role="dialog" aria-label={`Ficha de ${t.name}`}>
-        <button className="chat-2077__close visita-ficha__cerrar" onClick={onClose} aria-label="Cerrar">✕</button>
+        <button className="chat-2077__close visita-ficha__cerrar" onClick={onClose} aria-label="Cerrar"><Icono n="cerrar" /></button>
         <img src={`/pymia/gente/${t.id}.webp`} alt="" className="visita-ficha__foto" />
         <div className="visita-ficha__texto">
           <small>{a?.area ? nombreArea(a.area) : areaDe(t)}</small>
@@ -230,10 +231,10 @@ function FichaMiembros({ t, onClose, onConsultar }: { t: Tenant; onClose: () => 
           <p className="visita-ficha__cargo">{a?.cargo ?? areaDe(t)}</p>
           {a?.problema && <p className="visita-ficha__problema">Resuelve: «{a.problema}»</p>}
           {a?.que_hace && <p>{a.que_hace}</p>}
-          <p className="visita-ficha__candado">🔒 Hablar con {t.name} es solo para miembros de Pymia.Lat.</p>
+          <p className="visita-ficha__candado">Hablar con {t.name} es solo para miembros de Pymia.Lat.</p>
           <div className="visita-ficha__acciones">
             <button className="visita__primario" onClick={() => onConsultar(a?.problema ? `Me interesa lo que hace ${t.name}: «${a.problema}» ¿Cómo me puede ayudar?` : `Me interesa lo que hace ${t.name}.`)}>
-              💬 Consultar a DIANA
+              Consultar a DIANA →
             </button>
             <a className="visita__secundario" href="/login">Soy miembro · Entrar</a>
           </div>
@@ -248,16 +249,19 @@ function Bienvenida({ onHablar, onRecorrer }: { onHablar: () => void; onRecorrer
   return (
     <div className="modal-fondo pixel-ui visita-bienvenida__fondo">
       <div className="visita-bienvenida" role="dialog" aria-label="Bienvenida">
-        <p className="visita-bienvenida__sobre">PYMIA.LAT · DUBÁI</p>
-        <h1>Bienvenido a nuestras oficinas</h1>
+        <p className="visita-bienvenida__sobre">Pymia.Lat · Dubái</p>
+        <h1>
+          Bienvenido a nuestras <em>oficinas</em>
+        </h1>
         <p>
           En esta torre trabajan <b>21 expertos de inteligencia artificial</b>, cada uno a cargo de un problema de las pymes de Latinoamérica: ventas, costos, stock,
           cobranzas, impuestos, marketing y más.
         </p>
         <p>Recorré los pisos y hacé clic en quien quieras conocer. DIANA, en recepción, te cuenta todo y te dice quién puede ayudarte.</p>
+        <p className="visita-bienvenida__nota">Las visitas tienen cupo diario: así nuestros expertos no pierden la concentración mientras trabajan para sus clientes.</p>
         <div className="visita-ficha__acciones">
           <button className="visita__primario" onClick={onHablar} autoFocus>
-            💬 Hablar con DIANA
+            Hablar con DIANA →
           </button>
           <button className="visita__secundario" onClick={onRecorrer}>
             Recorrer la torre
@@ -757,61 +761,53 @@ export function TowerCanvas({ modo = "dueno" }: { modo?: ModoOficina }) {
   return (
     <div ref={wrapRef} style={{ position: "fixed", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "#0b0814" }}>
       <canvas ref={canvasRef} style={{ display: "block" }} />
-      {!dueno && (
-        <div className="barra-visita pixel-ui">
-          {visita ? (
-            <>
-              <a className="barra-visita__boton" href="https://pymia.lat" title="Volver a pymia.lat">
-                ← PYMIA.LAT
-              </a>
-              <button className="barra-visita__boton barra-visita__boton--clave" onClick={() => derivar("diana", "")}>
-                💬 RECEPCIÓN
-              </button>
-              <button className="barra-visita__boton" onClick={() => setDirectorio(true)} title="Buscá qué experto resuelve lo que le pasa a tu empresa">
-                🔎 ¿QUIÉN HACE QUÉ?
-              </button>
-            </>
-          ) : (
-            <button className="barra-visita__boton barra-visita__boton--clave" onClick={() => setDirectorio(true)} title="Buscá a un experto por su rol o por lo que te pasa (Ctrl+K)">
-              🔎 ¿A QUIÉN LLAMO?
+      <div className="barra-visita pixel-ui">
+        {visita ? (
+          <>
+            <a className="barra-visita__boton" href="https://pymia.lat" title="Volver a pymia.lat">
+              ← pymia.lat
+            </a>
+            <button className="barra-visita__boton barra-visita__boton--clave" onClick={() => derivar("diana", "")}>
+              Hablar con recepción
             </button>
-          )}
-        </div>
-      )}
+            <button className="barra-visita__boton" onClick={() => setDirectorio(true)} title="Buscá qué experto resuelve lo que le pasa a tu empresa">
+              ¿Quién hace qué?
+            </button>
+          </>
+        ) : !dueno ? (
+          <button className="barra-visita__boton barra-visita__boton--clave" onClick={() => setDirectorio(true)} title="Buscá a un experto por su rol o por lo que te pasa (Ctrl+K)">
+            ¿A quién llamo?
+          </button>
+        ) : (
+          <>
+            <button className="barra-visita__boton" onClick={() => setAjustes(true)}>Ajustes</button>
+            <button className="barra-visita__boton" onClick={() => setHomeOffice(true)} title="Tu equipo de redes y EUNOMIA, que trabajan desde su casa">
+              Home office
+            </button>
+            <button className={`barra-visita__boton${pendientes ? " barra-visita__boton--aviso" : ""}`} onClick={() => setBandeja(true)} title="Lo urgente o relevante que te escalan tus agentes">
+              Bandeja{pendientes ? <span className="barra-visita__globo">{pendientes}</span> : null}
+            </button>
+            <button className="barra-visita__boton barra-visita__boton--clave" onClick={() => setDirectorio(true)} title="Buscá a un agente por su rol o por lo que te pasa (Ctrl+K)">
+              ¿A quién llamo?
+            </button>
+          </>
+        )}
+      </div>
       {visita ? (
-        <a className="ajustes__boton salir__boton pixel-ui" href="/login">
-          MIEMBROS · ENTRAR
+        <a className="barra-visita__boton salir__boton pixel-ui" href="/login">
+          Soy miembro · Entrar
         </a>
-      ) : !dueno ? (
+      ) : (
         <button
-          className="ajustes__boton salir__boton pixel-ui"
+          className="barra-visita__boton salir__boton pixel-ui"
           onClick={async () => {
             await fetch("/api/login", { method: "DELETE" }).catch(() => {});
-            window.location.assign("/visita");
+            window.location.assign(dueno ? "/login" : "/visita");
           }}
         >
-          SALIR
+          Salir
         </button>
-      ) : null}
-      {dueno && (<>
-      <button className="ajustes__boton pixel-ui" onClick={() => setAjustes(true)}>⚙ AJUSTES</button>
-      <button className="ajustes__boton ho__boton pixel-ui" onClick={() => setHomeOffice(true)} title="Tu equipo de redes y EUNOMIA, que trabajan desde su casa">🏠 HOME OFFICE</button>
-      <button className={`ajustes__boton bandeja__boton pixel-ui${pendientes ? " bandeja__boton--hay" : ""}`} onClick={() => setBandeja(true)} title="Lo urgente o relevante que te escalan tus agentes">
-        📥 BANDEJA{pendientes ? ` (${pendientes})` : ""}
-      </button>
-      <button className="ajustes__boton dir__boton pixel-ui" onClick={() => setDirectorio(true)} title="Buscá a un agente por su rol o por lo que te pasa (Ctrl+K)">
-        🔎 ¿A QUIÉN LLAMO?
-      </button>
-      <button
-        className="ajustes__boton salir__boton pixel-ui"
-        onClick={async () => {
-          await fetch("/api/login", { method: "DELETE" }).catch(() => {});
-          window.location.assign("/login");
-        }}
-      >
-        SALIR
-      </button>
-      </>)}
+      )}
       {elegido && (
         <ChatModal
           key={elegido.agente.id}

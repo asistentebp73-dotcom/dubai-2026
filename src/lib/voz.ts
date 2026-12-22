@@ -99,7 +99,7 @@ export async function leerConGemini(tramo: string, agente: string): Promise<Buff
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: `Leé en voz alta, con tono cálido, cercano y profesional, en español latinoamericano: ${tramo}` }] }],
+      contents: [{ role: "user", parts: [{ text: `Leé en voz alta, con tono cálido, cercano y profesional, en español rioplatense, con voseo: ${tramo}` }] }],
       generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: vozDe(agente) } } } },
     }),
     signal: AbortSignal.timeout(45_000),

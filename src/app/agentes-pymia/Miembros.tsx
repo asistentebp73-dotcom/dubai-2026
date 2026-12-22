@@ -62,7 +62,7 @@ export function Miembros() {
         <small>{items ? `${items.filter((m) => m.activo).length} activos` : ""}</small>
       </div>
       <p className="ajustes__ayuda">
-        Quien tiene membresía entra por oficina.pymia.lat con su usuario y habla con los 21 expertos (hasta 30 mensajes por día, que cuentan para tu tope). No ve tus ajustes,
+        Quien tiene membresía entra por oficina.pymia.lat con su usuario y habla con los 21 expertos (hasta 30 mensajes y 3 imágenes por día cada uno, con un cupo propio que no toca tu tope). No ve tus ajustes,
         tu bandeja, tus leads ni el home office. El cobro va por fuera.
       </p>
       <div className="ho-linea">

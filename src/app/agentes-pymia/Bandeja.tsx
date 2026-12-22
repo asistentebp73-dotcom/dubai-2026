@@ -10,7 +10,7 @@ import { agenteRedes } from "@/lib/redes-equipo";
 import { fechaCorta, pedir, type Escalado } from "./redes-cliente";
 import { Leads } from "./Leads";
 
-const NOMBRE: Record<string, string> = { athena: "ATHENA", diana: "DIANA", venus: "VENUS" };
+const NOMBRE: Record<string, string> = { athena: "ATHENA", diana: "DIANA", venus: "VENUS", seguridad: "🛡 SEGURIDAD" };
 
 export function Bandeja({ onClose, onLlamar, onCambio }: { onClose: () => void; onLlamar: (id: string) => void; onCambio: (pendientes: number) => void }) {
   const [items, setItems] = useState<Escalado[] | null>(null);

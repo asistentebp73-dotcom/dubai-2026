@@ -2,12 +2,16 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { escalar } from "@/lib/bandeja";
+import { usarCupoLead } from "@/lib/cupos";
+import { registrar } from "@/lib/registro";
 
 /**
  * Los leads que registran DIANA y VENUS cuando atienden a un visitante de la
  * oficina (sin membresía). Viven en .data/leads.json; cada lead nuevo deja
- * también un aviso en la bandeja del dueño. Un mismo visitante tiene un solo
- * lead: si vuelve a dejar datos, se actualiza.
+ * también un aviso en la bandeja del dueño (hasta 10 por día: el resto queda
+ * solo en la pestaña de leads). Un mismo visitante, o un mismo contacto, tiene
+ * un solo lead: si vuelve a dejar datos, se actualiza. Máximo 3 leads nuevos
+ * por IP por día.
  */
 
 export const SERVICIOS_LEAD = ["evaluador", "diagnostico", "express", "total", "membresia", "otro"] as const;
@@ -35,6 +39,10 @@ export interface Lead {
 const FILE = path.join(process.cwd(), ".data", "leads.json");
 const MAX_LEADS = 2000;
 const MAX_NUEVOS_POR_DIA = 60;
+const MAX_AVISOS_POR_DIA = 10;
+
+/** El contacto sin espacios ni signos, para reconocer el mismo correo o teléfono. */
+const clave = (c: string) => (c.includes("@") ? c.trim().toLowerCase() : c.replace(/\D/g, ""));
 
 export function leads(): Lead[] {
   try {
@@ -60,6 +68,7 @@ export function registrarLead(
   datos: { nombre?: unknown; empresa?: unknown; contacto?: unknown; rubro?: unknown; tamano?: unknown; interes?: unknown; resumen?: unknown },
   agente: string,
   visitante: string,
+  ip: string,
 ): { lead: Lead; nuevo: boolean } {
   const contacto = corto(datos.contacto, 120);
   const nombre = corto(datos.nombre, 80);
@@ -78,17 +87,22 @@ export function registrarLead(
     resumen: corto(datos.resumen, 1200),
   };
   const items = leads();
-  const previo = items.find((l) => l.visitante === visitante);
+  const previo = items.find((l) => l.visitante === visitante || clave(l.contacto) === clave(contacto));
   if (previo) {
     Object.assign(previo, campos, { actualizado: ahora });
     escribir(items);
     return { lead: previo, nuevo: false };
   }
   const hoy = ahora.slice(0, 10);
-  if (items.filter((l) => l.creado.startsWith(hoy)).length >= MAX_NUEVOS_POR_DIA) throw new Error("Hoy ya se registraron muchos contactos; el equipo te va a atender por la web.");
+  const deHoy = items.filter((l) => l.creado.startsWith(hoy)).length;
+  if (deHoy >= MAX_NUEVOS_POR_DIA) throw new Error("Hoy ya se registraron muchos contactos; el equipo te va a atender por la web.");
+  const sinCupo = usarCupoLead(ip);
+  if (sinCupo) throw new Error(sinCupo);
   const lead: Lead = { id: crypto.randomUUID().slice(0, 8), creado: ahora, actualizado: ahora, ...campos, estado: "nuevo", visitante };
   escribir([lead, ...items]);
-  escalar({
+  registrar("lead", "visita", ip, `${lead.nombre}${lead.empresa ? ` (${lead.empresa})` : ""}`);
+  if (deHoy < MAX_AVISOS_POR_DIA)
+    escalar({
     de: agente,
     asunto: `Lead nuevo: ${lead.nombre}${lead.empresa ? ` (${lead.empresa})` : ""}`,
     detalle: `${lead.resumen}\n\nRubro: ${lead.rubro || "—"} · Tamaño: ${lead.tamano || "—"} · Interés: ${lead.interes}`,

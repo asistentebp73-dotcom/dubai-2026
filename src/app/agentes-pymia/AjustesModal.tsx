@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { VocesEquipo } from "./VocesEquipo";
 import { CerebroYLimites, type EstadoCerebro } from "./CerebroYLimites";
 import { Miembros } from "./Miembros";
+import { RegistroAccesos } from "./RegistroAccesos";
 
 type Servicio = "anthropic" | "eleven" | "composio";
 interface Estado extends Omit<EstadoCerebro, "anthropic"> {
@@ -151,6 +152,7 @@ export function AjustesModal({ onClose, onCrearVoz }: { onClose: () => void; onC
         <div className="ajustes__lista">
           <CerebroYLimites estado={estado} onEstado={(e) => setEstado(e as Estado)} />
           <Miembros />
+          <RegistroAccesos />
           {seccion(
             "anthropic",
             "🔑 Claude — llave propia",

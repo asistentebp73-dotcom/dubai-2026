@@ -130,7 +130,8 @@ export async function POST(req: Request) {
   if (!mensajes.length || mensajes[mensajes.length - 1].role !== "user") return error("Falta el mensaje.", 400);
 
   if (!cuentaVertex()) return error("La recepción no está disponible en este momento. Escribinos desde pymia.lat.", 503);
-  const sinCupo = usarCupoVisita(v.id, ipDe(req));
+  const ip = ipDe(req);
+  const sinCupo = usarCupoVisita(v.id, ip);
   if (sinCupo) return error(sinCupo, 429);
 
   const modelo = leerConfig().geminiModel || GEMINI_POR_DEFECTO;
@@ -151,7 +152,7 @@ export async function POST(req: Request) {
           signal: corte.signal,
           ejecutar: async (nombre, entrada) => {
             if (nombre === "registrar_lead") {
-              const { nuevo } = registrarLead(entrada, agente, v.id);
+              const { nuevo } = registrarLead(entrada, agente, v.id, ip);
               escribir("\n\n[[lead]]\n\n");
               return nuevo
                 ? "Datos guardados: el equipo comercial lo va a contactar. Agradécele en una frase y ofrece seguir ayudando."

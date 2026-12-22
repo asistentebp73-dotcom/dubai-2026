@@ -9,3 +9,6 @@ tsconfig.tsbuildinfo
 
 # Dominio del servidor (lo escribe deploy/subir.sh)
 deploy/.env
+
+# Informe de seguridad: no se publica (el repo es público)
+AUDITORIA-SEGURIDAD.md

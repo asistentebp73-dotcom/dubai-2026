@@ -8,7 +8,7 @@ import { FICHAS } from "@/app/agentes-pymia/fichas";
 import { agenteCatalogo, CATALOGO, nombreArea } from "@/lib/catalogo";
 import { escalar } from "@/lib/bandeja";
 import { quienPide } from "@/lib/acceso";
-import { usarCupoMiembro } from "@/lib/cupos";
+import { usarCupoMiembro, usarImagenMiembro } from "@/lib/cupos";
 import { textoMarca } from "@/lib/marca";
 import { producir } from "@/lib/redes";
 import { agenteRedes, ASISTENTE_BP, CM, EQUIPO_REDES, JEFA_REDES, REDES, redDe, REMOTOS, type RedId } from "@/lib/redes-equipo";
@@ -241,6 +241,8 @@ interface Contexto {
   agente: string;
   /** Lo usa un miembro (no el dueño): sin home office ni videos. */
   miembro: boolean;
+  /** El usuario del miembro, para su cupo propio (no toca el tope del dueño). */
+  usuario?: string;
   escribir: (t: string) => void;
   /** Pregunta a un experto con su propio rol y devuelve su respuesta. */
   consultar: (id: string, caso: string) => Promise<string>;
@@ -311,12 +313,13 @@ async function ejecutar(bloque: { name: string; input: unknown }, ctx: Contexto)
   const prompt = (e.prompt ?? "").trim();
   if (!prompt) throw new Error("Falta el prompt.");
   const tipo = bloque.name === "generar_video" ? "videos" : "imagenes";
-  const tope = topeAlcanzado(tipo);
+  // Un miembro gasta su propio cupo de imágenes; el dueño, su tope.
+  const tope = ctx.usuario ? (tipo === "imagenes" ? usarImagenMiembro(ctx.usuario) : "Eso no está disponible para miembros.") : topeAlcanzado(tipo);
   if (tope) throw new Error(tope);
   if (bloque.name === "generar_imagen") {
     const aspecto = (ASPECTOS_IMAGEN as readonly string[]).includes(e.aspecto ?? "") ? e.aspecto! : "1:1";
     const nombre = await generarImagen(prompt, aspecto);
-    sumarUso("imagenes");
+    if (!ctx.usuario) sumarUso("imagenes");
     return { marca: `[[imagen:/api/media/${nombre}]]`, resultado: "Imagen creada y ya visible en el chat." };
   }
   if (bloque.name === "generar_video") {
@@ -432,13 +435,16 @@ export async function POST(req: Request) {
   }
 
   // Tope diario: si ya se llegó, el agente no piensa (y no se gasta nada).
-  const tope = topeAlcanzado("mensajes");
-  if (tope) return Response.json({ error: miembro ? "La oficina llegó a su tope de hoy. Mañana vuelve a cero." : tope }, { status: 429 });
-  if (quien.rol === "miembro") {
-    const cupo = usarCupoMiembro(quien.usuario);
+  // Los miembros tienen su cupo propio, aparte del tope del dueño.
+  const usuario = quien.rol === "miembro" ? quien.usuario : undefined;
+  if (usuario) {
+    const cupo = usarCupoMiembro(usuario);
     if (cupo) return Response.json({ error: cupo }, { status: 429 });
+  } else {
+    const tope = topeAlcanzado("mensajes");
+    if (tope) return Response.json({ error: tope }, { status: 429 });
+    sumarUso("mensajes");
   }
-  sumarUso("mensajes");
 
   const modelo = usarGemini ? c.geminiModel || GEMINI_POR_DEFECTO : c.anthropicModel || MODELO_POR_DEFECTO;
   const herramientas = herramientasDe(agentId, conMedios, Boolean(miembro));
@@ -446,11 +452,17 @@ export async function POST(req: Request) {
   // Un experto convocado por ORION: su rol, una sola respuesta breve, sin herramientas.
   // Cada uno cuenta como un mensaje para el tope diario.
   const consultar = async (id: string, caso: string) => {
-    const rol = presentacionCatalogo(id);
+    // Para un miembro, nadie del equipo usa los datos privados del dueño (la marca de ATHENA).
+    const rol = presentacionCatalogo(id, Boolean(miembro));
     if (!rol) throw new Error("Experto desconocido.");
-    const sinCupo = topeAlcanzado("mensajes");
-    if (sinCupo) throw new Error(sinCupo);
-    sumarUso("mensajes");
+    if (usuario) {
+      const sinCupo = usarCupoMiembro(usuario);
+      if (sinCupo) throw new Error(sinCupo);
+    } else {
+      const sinCupo = topeAlcanzado("mensajes");
+      if (sinCupo) throw new Error(sinCupo);
+      sumarUso("mensajes");
+    }
     const sistema = `${rol}\n\nResponde siempre en español, en primera persona.`;
     if (usarGemini) return preguntarGemini(modelo, sistema, preguntaDeEquipo(caso));
     const r = await client!.beta.messages.create({
@@ -468,7 +480,7 @@ export async function POST(req: Request) {
     const aviso = AVISO_HERRAMIENTA[nombre] ?? "Trabajando…";
     escribir(aviso ? `\n\n${aviso}\n` : "\n\n");
     try {
-      const { marca, resultado } = await ejecutar({ name: nombre, input: entrada }, { agente: agentId, miembro: Boolean(miembro), escribir, consultar });
+      const { marca, resultado } = await ejecutar({ name: nombre, input: entrada }, { agente: agentId, miembro: Boolean(miembro), usuario, escribir, consultar });
       if (marca) escribir(`${marca}\n\n`);
       return { ok: true, texto: resultado };
     } catch (error) {

@@ -2,6 +2,8 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { miembro } from "@/lib/miembros";
+import { escalar } from "@/lib/bandeja";
+import { registrar } from "@/lib/registro";
 
 /**
  * Acceso a la oficina: una contraseña del dueño y una sesión firmada en una
@@ -32,6 +34,11 @@ function leer(): Acceso | null {
   } catch {
     return null;
   }
+}
+
+/** Un secreto propio del servidor (para hashes que no deben poder revertirse). */
+export function secretoServidor(): string {
+  return leer()?.secreto ?? "";
 }
 
 export function hayClave(): boolean {
@@ -145,9 +152,19 @@ function alDia() {
   }
 }
 
+// Freno general: muchos fallos en una hora, sumando todas las IP (un ataque
+// repartido), cierran el login 15 minutos para todos y avisan al dueño.
+const MAX_FALLOS_HORA = 30;
+const HORA_MS = 60 * 60 * 1000;
+let fallosRecientes: number[] = [];
+let cerradoHasta = 0;
+const MAX_IPS = 5000;
+
 /** Segundos que le faltan a esa IP para poder volver a intentar (0 si puede). */
 export function bloqueada(ip: string): number {
   alDia();
+  const general = cerradoHasta - Date.now();
+  if (general > 0) return Math.ceil(general / 1000);
   const f = fallos.get(ip);
   if (!f || f.n < MAX_FALLOS) return 0;
   const resta = f.hasta - Date.now();
@@ -158,12 +175,32 @@ export function bloqueada(ip: string): number {
   return Math.ceil(resta / 1000);
 }
 
-export function anotarFallo(ip: string) {
+export function anotarFallo(ip: string, quien = "dueño") {
   alDia();
+  const ahora = Date.now();
+  // Que la lista de IP no crezca sin fin: se olvidan las que ya cumplieron su bloqueo.
+  if (fallos.size > MAX_IPS) for (const [k, v] of fallos) if (v.hasta < ahora) fallos.delete(k);
   const f = fallos.get(ip) ?? { n: 0, hasta: 0 };
   f.n += 1;
-  if (f.n >= MAX_FALLOS) f.hasta = Date.now() + BLOQUEO_MS;
+  if (f.n >= MAX_FALLOS) f.hasta = ahora + BLOQUEO_MS;
   fallos.set(ip, f);
+  registrar(f.n === MAX_FALLOS ? "bloqueo" : "fallo", quien, ip);
+
+  fallosRecientes = [...fallosRecientes.filter((t) => ahora - t < HORA_MS), ahora];
+  if (fallosRecientes.length >= MAX_FALLOS_HORA && cerradoHasta < ahora) {
+    cerradoHasta = ahora + BLOQUEO_MS;
+    fallosRecientes = [];
+    registrar("bloqueo-general", "—", ip, `${MAX_FALLOS_HORA} fallos en una hora`);
+    try {
+      escalar({
+        de: "seguridad",
+        asunto: "Muchos intentos fallidos de entrar a la oficina",
+        detalle: `Hubo ${MAX_FALLOS_HORA} contraseñas equivocadas en menos de una hora, desde varias IP. El login quedó cerrado 15 minutos para todos. Mirá ⚙ Ajustes → Registro de accesos.`,
+        pide: "Revisar el registro. Si no fuiste vos ni un miembro, considerá cambiar tu contraseña (npm run clave en el servidor).",
+        prioridad: "urgente",
+      });
+    } catch {}
+  }
 }
 
 export function limpiarFallos(ip: string) {

@@ -291,6 +291,10 @@ export function TowerCanvas({ modo = "dueno" }: { modo?: ModoOficina }) {
   const [bandeja, setBandeja] = useState(false);
   const [pendientes, setPendientes] = useState(0);
   const [directorio, setDirectorio] = useState(false);
+  /** Alguien viene en camino a tu oficina: se avisa enseguida, para que nadie crea que no funcionó. */
+  const [subiendo, setSubiendo] = useState<{ nombre: string; espera: number; abrir: () => void } | null>(null);
+  const turnoSubida = useRef(0);
+  const subirRef = useRef<(t: Tenant, caso?: string) => void>(() => {});
 
   // Ctrl+K (o ⌘K) abre el directorio desde cualquier lado.
   useEffect(() => {
@@ -500,9 +504,7 @@ export function TowerCanvas({ modo = "dueno" }: { modo?: ModoOficina }) {
       if (!t) return;
       // En la visita, solo DIANA y VENUS atienden: el resto muestra su ficha.
       if (modoRef.current === "visita" && !ATIENDEN_VISITA.includes(t.id)) return setFicha(t);
-      const a = actors.find((x) => x.t.id === t.id);
-      if (!a) return setElegido({ agente: t, avatar: retrato(t) });
-      llamar(a, () => setElegido({ agente: t, avatar: retrato(t) }));
+      subirRef.current(t);
     };
     canvas.addEventListener("mousemove", onMove);
     canvas.addEventListener("click", onClick);
@@ -730,7 +732,28 @@ export function TowerCanvas({ modo = "dueno" }: { modo?: ModoOficina }) {
 
   const cerrarChat = () => {
     if (elegido) volverRef.current(elegido.agente.id);
+    turnoSubida.current++;
+    setSubiendo(null);
     setElegido(null);
+  };
+
+  // Llamar a un agente de la torre: camina al ascensor y sube. La visita y los
+  // miembros esperan como mucho ESPERA_MAX: después el chat se abre igual y el
+  // viaje termina detrás. El dueño ve el viaje entero (o lo salta con "Abrir ya").
+  const ESPERA_MAX = 3000;
+  subirRef.current = (t: Tenant, caso?: string) => {
+    const turno = ++turnoSubida.current;
+    let timer = 0;
+    const abrir = () => {
+      if (turno !== turnoSubida.current) return;
+      turnoSubida.current++;
+      window.clearTimeout(timer);
+      setSubiendo(null);
+      setElegido({ agente: t, avatar: retratoRef.current(t), borrador: caso || undefined });
+    };
+    if (!dueno) timer = window.setTimeout(abrir, ESPERA_MAX);
+    setSubiendo({ nombre: t.name, espera: dueno ? 0 : ESPERA_MAX, abrir });
+    llamarRef.current(t.id, abrir);
   };
 
   // Un agente deriva el caso a otro: el primero vuelve a su piso, el otro sube
@@ -755,7 +778,7 @@ export function TowerCanvas({ modo = "dueno" }: { modo?: ModoOficina }) {
     cerrarChat();
     setHomeOffice(false);
     setBandeja(false);
-    llamarRef.current(id, () => setElegido({ agente: t, avatar: retratoRef.current(t), borrador: caso || undefined }));
+    subirRef.current(t, caso);
   };
 
   return (
@@ -807,6 +830,18 @@ export function TowerCanvas({ modo = "dueno" }: { modo?: ModoOficina }) {
         >
           Salir
         </button>
+      )}
+      {subiendo && !elegido && (
+        <div className="subiendo pixel-ui" role="status">
+          <span className="subiendo__punto" aria-hidden />
+          <span>
+            <b>{subiendo.nombre}</b> {visita ? "sube a recibirte…" : "sube a tu oficina…"}
+          </span>
+          <button className="subiendo__ya" onClick={subiendo.abrir}>
+            Abrir ya
+          </button>
+          {subiendo.espera > 0 && <i className="subiendo__barra" style={{ animationDuration: `${subiendo.espera}ms` }} aria-hidden />}
+        </div>
       )}
       {elegido && (
         <ChatModal

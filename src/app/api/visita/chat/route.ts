@@ -164,6 +164,8 @@ export async function POST(req: Request) {
           herramientas: HERRAMIENTAS[agente],
           maxVueltas: 3,
           maxSalida: MAX_SALIDA,
+          // Una recepción no necesita pensar mucho: con "low" responde en la mitad del tiempo, y no crece con la charla.
+          pensar: "low",
           escribir,
           signal: corte.signal,
           ejecutar: async (nombre, entrada) => {

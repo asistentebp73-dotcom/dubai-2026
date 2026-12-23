@@ -45,7 +45,7 @@ export function textoParaLeer(texto: string): string {
     .slice(0, MAX_TEXTO);
 }
 
-/** Tramos por oraciones: el primero corto (arranca rápido), los demás de hasta ~260 caracteres. */
+/** Tramos por oraciones: el primero, una frase corta (cuanto más corto, antes empieza a sonar); los demás, de hasta ~260 caracteres. */
 export function partirParaVoz(texto: string): string[] {
   const limpio = textoParaLeer(texto);
   if (!limpio) return [];
@@ -53,7 +53,7 @@ export function partirParaVoz(texto: string): string[] {
   const partes: string[] = [];
   let actual = "";
   for (const o of oraciones) {
-    const tope = partes.length === 0 ? 140 : 260;
+    const tope = partes.length === 0 ? 70 : 260;
     if (actual && (actual + " " + o).length > tope) {
       partes.push(actual);
       actual = o;

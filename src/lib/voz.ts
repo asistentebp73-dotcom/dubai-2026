@@ -49,7 +49,7 @@ export function textoParaLeer(texto: string): string {
 export function partirParaVoz(texto: string): string[] {
   const limpio = textoParaLeer(texto);
   if (!limpio) return [];
-  const oraciones = limpio.match(/[^.!?¿¡\n]*[.!?\n]+|[^.!?\n]+$/g)?.map((s) => s.trim()).filter(Boolean) ?? [limpio];
+  const oraciones = limpio.match(/[^.!?\n]*[.!?\n]+|[^.!?\n]+$/g)?.map((s) => s.trim()).filter(Boolean) ?? [limpio];
   const partes: string[] = [];
   let actual = "";
   for (const o of oraciones) {
@@ -94,7 +94,8 @@ export async function leerConGemini(tramo: string, agente: string): Promise<Buff
   if (!cuenta) throw new ErrorVoz(503, "La voz no está disponible en este momento.");
   const { token } = await (await cuenta.auth.getClient()).getAccessToken();
   if (!token) throw new ErrorVoz(503, "La voz no está disponible en este momento.");
-  const url = `https://aiplatform.googleapis.com/v1/projects/${cuenta.project}/locations/global/publishers/google/models/${MODELO_VOZ}:generateContent`;
+  // En streaming el audio termina de llegar en ~1,7 s en vez de ~3 s (se juntan los pedazos y se devuelve entero).
+  const url = `https://aiplatform.googleapis.com/v1/projects/${cuenta.project}/locations/global/publishers/google/models/${MODELO_VOZ}:streamGenerateContent?alt=sse`;
   const r = await fetch(url, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -105,11 +106,21 @@ export async function leerConGemini(tramo: string, agente: string): Promise<Buff
     signal: AbortSignal.timeout(45_000),
   });
   if (!r.ok) throw new ErrorVoz(r.status === 429 ? 429 : 502, r.status === 429 ? "La voz está ocupada. Probá de nuevo en un momento." : "No se pudo generar la voz.");
-  const j = (await r.json()) as { candidates?: { content?: { parts?: { inlineData?: { mimeType?: string; data?: string } }[] } }[] };
-  const dato = j.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
-  if (!dato?.data) throw new ErrorVoz(502, "No se pudo generar la voz.");
-  const rate = Number(/rate=(\d+)/.exec(dato.mimeType ?? "")?.[1] ?? 24000);
-  return wav(Buffer.from(dato.data, "base64"), rate);
+  const pedazos: Buffer[] = [];
+  let rate = 24000;
+  for (const linea of (await r.text()).split("\n")) {
+    if (!linea.startsWith("data:")) continue;
+    try {
+      const j = JSON.parse(linea.slice(5)) as { candidates?: { content?: { parts?: { inlineData?: { mimeType?: string; data?: string } }[] } }[] };
+      for (const p of j.candidates?.[0]?.content?.parts ?? []) {
+        if (!p.inlineData?.data) continue;
+        rate = Number(/rate=(\d+)/.exec(p.inlineData.mimeType ?? "")?.[1] ?? rate);
+        pedazos.push(Buffer.from(p.inlineData.data, "base64"));
+      }
+    } catch {}
+  }
+  if (!pedazos.length) throw new ErrorVoz(502, "No se pudo generar la voz.");
+  return wav(Buffer.concat(pedazos), rate);
 }
 
 export function respuestaWav(audio: Buffer, partes: number): Response {
@@ -126,22 +137,50 @@ interface Pendiente {
   partes: string[];
   servidas: Set<number>;
   vence: number;
+  /** El primer tramo, ya en camino (se empezó mientras el agente escribía el resto). */
+  primero?: Promise<Buffer>;
 }
-const g = globalThis as unknown as { __pymiaVozVisita?: Map<string, Pendiente> };
+interface Adelanto {
+  tramo: string;
+  promesa: Promise<Buffer>;
+}
+const g = globalThis as unknown as { __pymiaVozVisita?: Map<string, Pendiente>; __pymiaVozAdelanto?: Map<string, Adelanto> };
 const pendientes = (g.__pymiaVozVisita ??= new Map());
+const adelantos = (g.__pymiaVozAdelanto ??= new Map());
 
-export function guardarParaVoz(visitante: string, agente: string, texto: string) {
+function arrancar(tramo: string, agente: string): Promise<Buffer> {
+  const p = leerConGemini(tramo, agente);
+  p.catch(() => {}); // si nadie la pide, que el error no quede suelto
+  return p;
+}
+
+/**
+ * Mientras el agente escribe: apenas la primera frase está completa, empieza
+ * a generar su voz. Así suena enseguida al terminar la respuesta. Solo si el
+ * visitante tiene la voz activa (y una vez por respuesta).
+ */
+export function adelantarVoz(visitante: string, agente: string, parcial: string) {
+  if (adelantos.has(visitante)) return;
+  const partes = partirParaVoz(parcial);
+  if (partes.length < 2) return; // la primera frase todavía puede crecer
+  adelantos.set(visitante, { tramo: partes[0], promesa: arrancar(partes[0], agente) });
+}
+
+export function guardarParaVoz(visitante: string, agente: string, texto: string, conVoz = false) {
   const ahora = Date.now();
   if (pendientes.size > 2000) for (const [k, p] of pendientes) if (p.vence < ahora || pendientes.size > 1500) pendientes.delete(k);
   const partes = partirParaVoz(texto);
-  if (partes.length) pendientes.set(visitante, { agente, partes, servidas: new Set(), vence: ahora + 10 * 60_000 });
-  else pendientes.delete(visitante);
+  const adelanto = adelantos.get(visitante);
+  adelantos.delete(visitante);
+  if (!partes.length) return void pendientes.delete(visitante);
+  const primero = adelanto?.tramo === partes[0] ? adelanto.promesa : conVoz ? arrancar(partes[0], agente) : undefined;
+  pendientes.set(visitante, { agente, partes, servidas: new Set(), vence: ahora + 10 * 60_000, primero });
 }
 
 /** El tramo `parte` de la última respuesta del visitante (null si no hay o ya lo escuchó). */
-export function tramoDeVisita(visitante: string, parte: number): { agente: string; tramo: string; partes: number } | null {
+export function tramoDeVisita(visitante: string, parte: number): { agente: string; tramo: string; partes: number; listo?: Promise<Buffer> } | null {
   const p = pendientes.get(visitante);
   if (!p || p.vence < Date.now() || !Number.isInteger(parte) || parte < 0 || parte >= p.partes.length || p.servidas.has(parte)) return null;
   p.servidas.add(parte);
-  return { agente: p.agente, tramo: p.partes[parte], partes: p.partes.length };
+  return { agente: p.agente, tramo: p.partes[parte], partes: p.partes.length, listo: parte === 0 ? p.primero : undefined };
 }

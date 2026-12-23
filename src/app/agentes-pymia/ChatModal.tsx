@@ -404,7 +404,7 @@ export function ChatModal({
         const r = await fetch(visita ? "/api/visita/chat" : "/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ agentId: agente.id, messages: historia.map(({ role, content }) => ({ role, content })) }),
+          body: JSON.stringify({ agentId: agente.id, messages: historia.map(({ role, content }) => ({ role, content })), ...(visita && (vozOn || porVoz) ? { voz: true } : {}) }),
           signal: ctrl.signal,
         });
         if (!r.ok || !r.body) {

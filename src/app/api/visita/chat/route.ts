@@ -3,10 +3,10 @@ import { GEMINI_POR_DEFECTO, leerConfig } from "@/lib/config";
 import { conversarGemini, ErrorGemini, type Herramienta } from "@/lib/gemini";
 import { cuentaVertex } from "@/lib/vertex";
 import { ipDe } from "@/lib/acceso";
-import { restanVisita, usarCupoVisita, VISITA_POR_PERSONA } from "@/lib/cupos";
+import { restanVisita, usarCupoVisita, usarVozVisita, VISITA_POR_PERSONA } from "@/lib/cupos";
 import { CATALOGO, nombreArea } from "@/lib/catalogo";
 import { registrarLead, SERVICIOS_LEAD } from "@/lib/leads";
-import { guardarParaVoz } from "@/lib/voz";
+import { adelantarVoz, guardarParaVoz } from "@/lib/voz";
 
 /**
  * El chat público de la visita: cualquiera, sin cuenta, puede hablar con DIANA
@@ -124,7 +124,7 @@ export async function POST(req: Request) {
   if (v.nuevo) headers.append("Set-Cookie", cookieVisita(v.id));
   const error = (msg: string, status: number) => Response.json({ error: msg }, { status, headers });
 
-  let body: { agentId?: unknown; messages?: unknown };
+  let body: { agentId?: unknown; messages?: unknown; voz?: unknown };
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -146,6 +146,8 @@ export async function POST(req: Request) {
   if (sinCupo) return error(sinCupo, 429);
 
   const restan = restanVisita(v.id);
+  // El visitante tiene la voz activa: la primera frase se empieza a leer mientras se escribe el resto.
+  const conVoz = body.voz === true && usarVozVisita() === null;
   const modelo = leerConfig().geminiModel || GEMINI_POR_DEFECTO;
   const enc = new TextEncoder();
   const corte = new AbortController();
@@ -155,6 +157,7 @@ export async function POST(req: Request) {
       const escribir = (t: string) => {
         dicho += t;
         ctrl.enqueue(enc.encode(t));
+        if (conVoz) adelantarVoz(v.id, agente, dicho);
       };
       try {
         await conversarGemini({
@@ -191,7 +194,7 @@ export async function POST(req: Request) {
         escribir(`\n\n[${msg}]`);
       } finally {
         // Para que /api/visita/voz pueda leer en voz alta esta respuesta (y solo esta).
-        guardarParaVoz(v.id, agente, dicho);
+        guardarParaVoz(v.id, agente, dicho, conVoz);
         try {
           ctrl.close();
         } catch {}

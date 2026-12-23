@@ -25,12 +25,13 @@ export async function POST(req: Request) {
   } catch {}
   const t = tramoDeVisita(visitante, parte);
   if (!t) return Response.json({ error: "No hay nada para leer." }, { status: 404 });
-  if (parte === 0) {
+  // Si la voz se adelantó mientras el agente escribía, ya se contó en el cupo.
+  if (parte === 0 && !t.listo) {
     const sinCupo = usarVozVisita();
     if (sinCupo) return Response.json({ error: sinCupo }, { status: 429 });
   }
   try {
-    return respuestaWav(await leerConGemini(t.tramo, t.agente), t.partes);
+    return respuestaWav(await (t.listo ?? leerConGemini(t.tramo, t.agente)), t.partes);
   } catch (e) {
     const st = e instanceof ErrorVoz ? e.status : 502;
     return Response.json({ error: e instanceof Error ? e.message : "No se pudo generar la voz." }, { status: st });

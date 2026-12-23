@@ -128,9 +128,10 @@ html, body { margin: 0; padding: 0; overflow: hidden; background: #071828; color
 .chat-2077__medio img, video.chat-2077__medio { display: block; max-width: 100%; max-height: 360px; border-radius: 10px; border: 1px solid var(--line); }
 .chat-2077__cursor { display: inline-block; width: 8px; height: 16px; margin-left: 3px; border-radius: 2px; background: var(--accent); vertical-align: middle; animation: chat-2077-blink 1s steps(2) infinite; }
 @keyframes chat-2077-blink { to { visibility: hidden; } }
-.chat-2077__chips { display: flex; gap: 8px; padding: 12px 20px 4px; overflow-x: auto; scrollbar-width: none; background: var(--bg); }
+/* Las sugerencias van en varias filas: en una sola, la última quedaba cortada. */
+.chat-2077__chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 20px 4px; background: var(--bg); }
 .chat-2077__chips button {
-  flex-shrink: 0; white-space: nowrap; min-height: 36px; padding: .45rem .95rem; border-radius: var(--r-pill);
+  max-width: 100%; text-align: left; min-height: 36px; padding: .45rem .95rem; border-radius: var(--r-pill);
   border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); font-size: .88rem; font-weight: 500; cursor: pointer;
   transition: color 140ms var(--ease), border-color 140ms var(--ease);
 }
@@ -174,6 +175,8 @@ html, body { margin: 0; padding: 0; overflow: hidden; background: #071828; color
   .chat-2077__stream, .chat-2077__input, .chat-2077__chips, .chat-2077__adjunto { padding-left: 14px; padding-right: 14px; }
   .chat-2077__legal { padding-left: 14px; padding-right: 14px; }
   .chat-2077__msg { max-width: 94%; }
+  .chat-2077__chips { gap: 6px; }
+  .chat-2077__chips button { min-height: 32px; padding: .35rem .75rem; font-size: .82rem; }
 }
 
 /* ─── Ajustes ──────────────────────────────────────────────────────────────── */

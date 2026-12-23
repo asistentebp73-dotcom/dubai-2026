@@ -244,31 +244,54 @@ function FichaMiembros({ t, onClose, onConsultar }: { t: Tenant; onClose: () => 
   );
 }
 
-/** La bienvenida de la visita, una vez por sesión del navegador. */
-function Bienvenida({ onHablar, onRecorrer }: { onHablar: () => void; onRecorrer: () => void }) {
+/**
+ * La bienvenida de la visita: DIANA le habla desde una esquina, sin tapar la
+ * torre (la gente sigue caminando detrás). Su saludo está grabado una vez
+ * (public/pymia/voz/diana-bienvenida.mp3); el navegador solo deja que suene
+ * después de un toque, por eso el botón "Escuchar".
+ */
+function SaludoDiana({ onHablar, onCerrar }: { onHablar: () => void; onCerrar: () => void }) {
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const [sonando, setSonando] = useState(false);
+  useEffect(() => () => audio.current?.pause(), []);
+  const escuchar = () => {
+    if (sonando) {
+      audio.current?.pause();
+      return;
+    }
+    audio.current ??= new Audio("/pymia/voz/diana-bienvenida.mp3");
+    const a = audio.current;
+    a.onplay = () => setSonando(true);
+    a.onpause = a.onended = () => setSonando(false);
+    a.currentTime = 0;
+    void a.play().catch(() => setSonando(false));
+  };
   return (
-    <div className="modal-fondo pixel-ui visita-bienvenida__fondo">
-      <div className="visita-bienvenida" role="dialog" aria-label="Bienvenida">
-        <p className="visita-bienvenida__sobre">Pymia.Lat · Dubái</p>
-        <h1>
-          Bienvenido a nuestras <em>oficinas</em>
-        </h1>
-        <p>
-          En esta torre trabajan <b>21 expertos de inteligencia artificial</b>, cada uno a cargo de un problema de las pymes de Latinoamérica: ventas, costos, stock,
-          cobranzas, impuestos, marketing y más.
+    <aside className="saludo pixel-ui" aria-label="DIANA, de recepción, te da la bienvenida">
+      <button className="saludo__cerrar" onClick={onCerrar} aria-label="Cerrar el saludo">
+        <Icono n="cerrar" />
+      </button>
+      <img src="/pymia/gente/diana.webp" alt="" className="saludo__foto" />
+      <div className="saludo__globo">
+        <p className="saludo__quien">
+          <b>DIANA</b> · Recepción
+          {sonando && <span className="saludo__ondas" aria-hidden><i /><i /><i /></span>}
         </p>
-        <p>Recorré los pisos y hacé clic en quien quieras conocer. DIANA, en recepción, te cuenta todo y te dice quién puede ayudarte.</p>
-        <p className="visita-bienvenida__nota">Las visitas tienen cupo diario: así nuestros expertos no pierden la concentración mientras trabajan para sus clientes.</p>
-        <div className="visita-ficha__acciones">
-          <button className="visita__primario" onClick={onHablar} autoFocus>
+        <p className="saludo__texto">
+          ¡Hola! Bienvenido a nuestras <em>oficinas</em> en Dubái. En esta torre trabajan <b>21 expertos de IA</b> para pymes. Recorré los pisos y tocá a quien quieras
+          conocer, o hablá conmigo y te digo quién te puede ayudar.
+        </p>
+        <div className="saludo__acciones">
+          <button className="visita__primario saludo__boton" onClick={onHablar}>
             Hablar con DIANA →
           </button>
-          <button className="visita__secundario" onClick={onRecorrer}>
-            Recorrer la torre
+          <button className="visita__secundario saludo__boton" onClick={escuchar} aria-pressed={sonando}>
+            <Icono n={sonando ? "stop" : "voz"} /> {sonando ? "Pausar" : "Escuchar"}
           </button>
         </div>
+        <p className="saludo__nota">Las visitas tienen cupo diario, para que el equipo no pierda la concentración.</p>
       </div>
-    </div>
+    </aside>
   );
 }
 
@@ -742,6 +765,10 @@ export function TowerCanvas({ modo = "dueno" }: { modo?: ModoOficina }) {
   // viaje termina detrás. El dueño ve el viaje entero (o lo salta con "Abrir ya").
   const ESPERA_MAX = 3000;
   subirRef.current = (t: Tenant, caso?: string) => {
+    if (visita) {
+      sessionStorage.setItem("pymia-bienvenida", "1");
+      setBienvenida(false);
+    }
     const turno = ++turnoSubida.current;
     let timer = 0;
     const abrir = () => {
@@ -876,14 +903,14 @@ export function TowerCanvas({ modo = "dueno" }: { modo?: ModoOficina }) {
           }}
         />
       )}
-      {bienvenida && (
-        <Bienvenida
+      {bienvenida && !subiendo && !elegido && !ficha && !directorio && (
+        <SaludoDiana
           onHablar={() => {
             sessionStorage.setItem("pymia-bienvenida", "1");
             setBienvenida(false);
             derivar("diana", "");
           }}
-          onRecorrer={() => {
+          onCerrar={() => {
             sessionStorage.setItem("pymia-bienvenida", "1");
             setBienvenida(false);
           }}

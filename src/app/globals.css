@@ -574,16 +574,51 @@ html, body { margin: 0; padding: 0; overflow: hidden; background: #071828; color
 .visita__secundario:hover { border-color: var(--ink-2); }
 .visita-ficha__acciones { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 
-.visita-bienvenida {
-  width: min(540px, calc(100vw - 32px)); padding: 32px 32px 28px; color: var(--ink-2); line-height: 1.6;
-  background: rgba(13, 33, 55, .96); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-3);
+/* La bienvenida: DIANA habla desde la esquina, sin tapar la torre. */
+.saludo {
+  position: fixed; left: 16px; bottom: 16px; z-index: 44; display: flex; align-items: flex-end; gap: 0;
+  width: min(470px, calc(100vw - 32px)); animation: saludo-entra 520ms var(--ease) 600ms both;
 }
-.visita-bienvenida h1 { margin: 4px 0 14px; font-size: clamp(1.9rem, 4.5vw, 2.5rem); font-weight: 700; letter-spacing: -.035em; line-height: 1.04; color: var(--ink); }
-.visita-bienvenida p { margin: 0 0 10px; font-size: 1rem; }
-.visita-bienvenida b { color: var(--ink); font-weight: 600; }
-.visita-bienvenida__sobre { color: var(--accent); font-size: .74rem !important; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; }
-.visita-bienvenida__nota { margin-top: 14px !important; padding-top: 12px; border-top: 1px solid var(--line); font-size: .88rem !important; color: var(--ink-3); }
-.visita-bienvenida__fondo { background: rgba(4, 12, 22, .45); }
+.saludo__foto { width: 96px; height: 250px; object-fit: contain; object-position: bottom; flex-shrink: 0; transform: scaleX(-1); filter: drop-shadow(0 12px 18px rgba(2, 10, 20, .6)); }
+.saludo__globo {
+  position: relative; flex: 1; min-width: 0; margin: 0 0 28px 8px; padding: 16px 18px 14px;
+  background: rgba(13, 33, 55, .95); border: 1px solid var(--line); border-radius: 18px 18px 18px 4px; box-shadow: var(--shadow-3);
+  color: var(--ink-2); backdrop-filter: blur(10px);
+}
+.saludo__globo::before { content: ''; position: absolute; left: -7px; bottom: 14px; width: 12px; height: 12px; background: inherit; border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: rotate(45deg); }
+.saludo__quien { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: .74rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
+.saludo__quien b { color: var(--accent); }
+.saludo__texto { margin: 0; font-size: .98rem; line-height: 1.5; color: var(--ink); }
+.saludo__texto b { font-weight: 700; }
+.saludo__acciones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.saludo__boton { min-height: 40px; padding: .55rem 1.05rem; font-size: .9rem; }
+.saludo__boton .ico { width: 18px; height: 18px; }
+.saludo__nota { margin: 10px 0 0; font-size: .78rem; color: var(--ink-3); }
+.saludo__cerrar {
+  position: absolute; top: -12px; right: -10px; z-index: 1; width: 30px; height: 30px; padding: 0; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  background: var(--surface-2); border: 1px solid var(--line); color: var(--ink-2);
+}
+.saludo__cerrar .ico { width: 15px; height: 15px; }
+.saludo__cerrar:hover { color: var(--ink); border-color: var(--ink-2); }
+.saludo__ondas { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.saludo__ondas i { width: 3px; height: 100%; border-radius: 2px; background: var(--accent); animation: saludo-onda .7s ease-in-out infinite alternate; }
+.saludo__ondas i:nth-child(2) { animation-delay: .2s; }
+.saludo__ondas i:nth-child(3) { animation-delay: .4s; }
+@keyframes saludo-onda { from { transform: scaleY(.3); } to { transform: scaleY(1); } }
+@keyframes saludo-entra { from { opacity: 0; transform: translateY(16px); } }
+/* En el celular, arriba, sobre el cielo: así no tapa los pisos donde camina la gente. */
+@media (max-width: 560px) {
+  .saludo { left: 8px; right: 8px; top: 96px; bottom: auto; width: auto; align-items: flex-start; }
+  .saludo__foto { position: absolute; left: 12px; top: 12px; z-index: 1; width: 40px; height: 40px; border-radius: 50%; object-fit: cover; object-position: 50% 3%; background: var(--surface-2); border: 1px solid var(--line); filter: none; }
+  .saludo__globo { margin: 0; padding: 12px 14px 12px; border-radius: 16px; }
+  .saludo__globo::before { display: none; }
+  .saludo__quien { min-height: 40px; margin: 0 0 4px 50px; }
+  .saludo__texto { font-size: .88rem; line-height: 1.45; }
+  .saludo__acciones { flex-wrap: nowrap; margin-top: 10px; }
+  .saludo__boton { min-height: 36px; padding: .45rem .85rem; font-size: .84rem; }
+  .saludo__nota { display: none; }
+}
 
 .visita-ficha {
   position: relative; display: flex; gap: 20px; align-items: stretch;

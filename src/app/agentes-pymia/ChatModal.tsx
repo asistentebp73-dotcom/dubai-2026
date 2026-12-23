@@ -79,6 +79,8 @@ const POR_HABILIDAD: [string, string][] = [
 ];
 const GENERICOS = ["Qué puedes hacer por mí", "Resume lo que hiciste hoy"];
 const MAX_CHIPS = 4;
+/** La voz de Gemini habla tranquila (~146 palabras por minuto): un 15 % más rápido queda en un ritmo de charla. */
+const RITMO_GEMINI = 1.15;
 const MAX_ADJUNTO = 100_000;
 
 const NOMBRE_MODELO: Record<string, string> = {
@@ -318,12 +320,14 @@ export function ChatModal({
     setHablando(false);
   }, []);
 
-  /** Suena un audio y espera a que termine (o a que lo corten). */
-  const sonar = useCallback(async (blob: Blob, turno: number) => {
+  /** Suena un audio y espera a que termine (o a que lo corten). `ritmo` > 1 lo acelera sin cambiar el tono. */
+  const sonar = useCallback(async (blob: Blob, turno: number, ritmo = 1) => {
     if (turno !== turnoVoz.current) return;
     const url = URL.createObjectURL(blob);
     audioRef.current?.pause();
     const audio = new Audio(url);
+    audio.preservesPitch = true;
+    audio.playbackRate = ritmo;
     audioRef.current = audio;
     await new Promise<void>((listo) => {
       audio.onended = audio.onpause = audio.onerror = () => listo();
@@ -349,7 +353,7 @@ export function ChatModal({
         }
         if (i === 0) total = Math.max(1, Number(r.headers.get("X-Partes") ?? 1));
         if (i + 1 < total) siguiente = pedir(i + 1);
-        await sonar(await r.blob(), turno);
+        await sonar(await r.blob(), turno, RITMO_GEMINI);
       }
     },
     [sonar],
